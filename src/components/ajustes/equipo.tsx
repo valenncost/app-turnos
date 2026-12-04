@@ -1,6 +1,7 @@
 "use client";
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { Check, ChevronRight, Copy, Link2, Plus, Share2, UserPlus, X } from "lucide-react";
+import Link from "next/link";
+import { ArchiveRestore, Check, ChevronRight, Copy, HandCoins, Link2, Plus, Share2, Trash2, UserPlus, X } from "lucide-react";
 import { toast } from "sonner";
 import { supabase, errorMsg } from "@/lib/supabase";
 import { ROL, useBusiness, type Rol } from "@/lib/useBusiness";
@@ -12,7 +13,7 @@ import { EditorHorario } from "./horario-editor";
 
 type Miembro = { user_id: string; role: Rol; email: string };
 type Invitacion = { id: string; code: string; role: Rol; professional_id: string | null; expires_at: string };
-const ETIQUETA: Record<Rol, string> = { dueno: "bg-tinta text-white", encargado: "bg-hueso-2 text-tinta", profesional: "bg-hueso-2 text-tinta-2" };
+const ETIQUETA: Record<Rol, string> = { dueno: "bg-tinta text-sobre", encargado: "bg-hueso-2 text-tinta", profesional: "bg-hueso-2 text-tinta-2" };
 const linkDe = (code: string) => `${typeof window !== "undefined" ? window.location.origin : ""}/sumate/?c=${code}`;
 
 function Rolito({ rol }: { rol: Rol }) {
@@ -27,8 +28,12 @@ export function SeccionEquipo({ businessId, pros, horarios, onChange }: { busine
   const [invitar, setInvitar] = useState<{ proId?: string | null; invite?: Invitacion } | null>(null);
   const [nuevo, setNuevo] = useState("");
   const [saving, setSaving] = useState(false);
+  const [archivados, setArchivados] = useState<Professional[]>([]);
 
   const load = useCallback(async () => {
+    // archivados (migración 0004): si la columna todavía no existe, la lista queda vacía
+    supabase.from("professionals").select("*").eq("business_id", businessId).not("archived_at", "is", null).order("archived_at", { ascending: false })
+      .then(({ data }) => setArchivados((data ?? []) as Professional[]));
     const [m, i] = await Promise.all([
       supabase.rpc("team_members", { p_business: businessId }),
       supabase.from("invites").select("id,code,role,professional_id,expires_at").eq("business_id", businessId).is("used_by", null).gt("expires_at", new Date().toISOString()).order("created_at", { ascending: false }),
@@ -46,6 +51,11 @@ export function SeccionEquipo({ businessId, pros, horarios, onChange }: { busine
     if (error) return toast.error(errorMsg(error));
     toast.success(`${nuevo.trim()} ya es parte del equipo`);
     setNuevo(""); onChange();
+  }
+  async function restaurar(p: Professional) {
+    const { error } = await supabase.from("professionals").update({ archived_at: null, active: true }).eq("id", p.id);
+    if (error) return toast.error(errorMsg(error));
+    toast.success(`${p.name} volvió al equipo`); recargar();
   }
   async function anular(i: Invitacion) {
     const { error } = await supabase.from("invites").delete().eq("id", i.id);
@@ -114,6 +124,22 @@ export function SeccionEquipo({ businessId, pros, horarios, onChange }: { busine
           <Button onClick={sumar} loading={saving} disabled={nuevo.trim().length < 2} aria-label="Sumar al equipo" className="!px-0 w-[52px] !h-[52px] shrink-0"><Plus className="size-5" /></Button>
         </div>
       </Card>
+      {archivados.length > 0 && (
+        <details className="mt-3 group">
+          <summary className="list-none cursor-pointer inline-flex items-center gap-1.5 min-h-11 px-1 text-[13.5px] font-medium text-tinta-2 hover:text-tinta [&::-webkit-details-marker]:hidden">
+            <ChevronRight className="size-4 transition-transform group-open:rotate-90" /> {plural(archivados.length, "persona archivada", "personas archivadas")}
+          </summary>
+          <Card className="divide-y divide-linea overflow-hidden mt-1">
+            {archivados.map((p) => (
+              <div key={p.id} className="flex items-center gap-3 pl-4 pr-2 min-h-[60px] py-2">
+                <Avatar name={p.name} size={36} className="opacity-50" />
+                <span className="flex-1 min-w-0"><span className="block font-medium text-tinta-2 truncate">{p.name}</span><span className="block text-[12.5px] text-tinta-3">Su historial sigue en reportes y sueldos</span></span>
+                <Button size="sm" variant="fantasma" onClick={() => restaurar(p)}><ArchiveRestore className="size-4" /> Restaurar</Button>
+              </div>
+            ))}
+          </Card>
+        </details>
+      )}
       <div className="flex flex-wrap items-center gap-x-4 gap-y-2 mt-3">
         <Button variant="secundario" onClick={() => setInvitar({})}><UserPlus className="size-4" /> Invitar a alguien</Button>
         <p className="text-[13px] text-tinta-3 flex-1 min-w-[200px]">Con la invitación entra a la app con su propia cuenta y ve lo que le toque según su rol.</p>
@@ -139,8 +165,8 @@ function FichaPro({ pro, onClose, businessId, horarios, cuenta, activos, onInvit
   const [propio, setPropio] = useState(false);
   const [semana, setSemana] = useState<Semana>({});
   const [rolNuevo, setRolNuevo] = useState<Rol>("profesional");
-  const [saving, setSaving] = useState<"guardar" | "quitar" | null>(null);
-  const [confirmar, setConfirmar] = useState(false);
+  const [saving, setSaving] = useState<"guardar" | "quitar" | "eliminar" | null>(null);
+  const [confirmar, setConfirmar] = useState<false | "quitar" | "eliminar">(false);
   useEffect(() => {
     if (!pro) return;
     const suyo = conHorarioPropio(horarios, pro.id);
@@ -182,9 +208,41 @@ function FichaPro({ pro, onClose, businessId, horarios, cuenta, activos, onInvit
     toast.success(`${p!.name} ya no entra a la app. Su agenda queda.`); onSaved(); onClose();
   }
 
+  /** Sacarlo del equipo. Si tiene historial (turnos, ventas o pagos) se archiva, así los reportes no pierden nada; si no, se borra. */
+  async function eliminar() {
+    setSaving("eliminar");
+    try {
+      const cuenta = (tabla: string) => supabase.from(tabla).select("id", { count: "exact", head: true }).eq("professional_id", p!.id).then((r) => r.count ?? 0);
+      const [turnos, ventas, pagos] = await Promise.all([cuenta("appointments"), cuenta("product_sales"), cuenta("payouts")]);
+      const conHistoria = turnos + ventas + pagos > 0;
+      // si entraba a la app y se le puede sacar el acceso, también se va
+      if (puedoQuitar) {
+        const m = await supabase.from("members").delete().eq("business_id", businessId).eq("user_id", c!.user_id);
+        if (m.error) throw m.error;
+      }
+      const r = conHistoria
+        ? await supabase.from("professionals").update({ archived_at: new Date().toISOString(), active: false }).eq("id", p!.id)
+        : await supabase.from("professionals").delete().eq("id", p!.id);
+      if (r.error) throw r.error;
+      toast.success(conHistoria ? `${p!.name} quedó archivado` : `${p!.name} ya no está en el equipo`, { description: conHistoria ? "Su historial sigue en reportes y sueldos." : undefined });
+      onSaved(); onClose();
+    } catch (e) { toast.error(errorMsg(e)); } finally { setSaving(null); }
+  }
+  // no se puede dejar al negocio sin nadie que atienda
+  const puedoEliminar = !p.active || activos > 1;
+
   return (
     <Sheet open={!!pro} onClose={onClose} title={p.name}
-      footer={confirmar ? (
+      footer={confirmar === "eliminar" ? (
+        <div className="space-y-3">
+          <p className="text-center font-medium">¿Sacás a {p.name} del equipo?</p>
+          <p className="text-center text-[13px] text-tinta-3 -mt-2 text-balance">Deja de aparecer en la agenda y en tu web{puedoQuitar ? ", y no entra más a la app" : ""}. Si ya atendió turnos, su historial queda guardado.</p>
+          <div className="grid grid-cols-2 gap-2">
+            <Button variant="secundario" onClick={() => setConfirmar(false)}>No, dejarlo</Button>
+            <Button variant="peligro" loading={saving === "eliminar"} onClick={eliminar}>Sí, eliminar</Button>
+          </div>
+        </div>
+      ) : confirmar ? (
         <div className="space-y-3">
           <p className="text-center font-medium">¿Le sacás el acceso a {p.name}?</p>
           <p className="text-center text-[13px] text-tinta-3 -mt-2">Deja de entrar a la app. Su agenda y su historial quedan.</p>
@@ -220,7 +278,7 @@ function FichaPro({ pro, onClose, businessId, horarios, cuenta, activos, onInvit
                   <p className="text-[13px] text-tinta-3">{ROL[rolNuevo].texto}.</p>
                 </>
               )}
-              {puedoQuitar && <Button size="sm" variant="fantasma" className="text-mal -ml-3" onClick={() => setConfirmar(true)}><X className="size-4" /> Quitarle el acceso</Button>}
+              {puedoQuitar && <Button size="sm" variant="fantasma" className="text-mal -ml-3" onClick={() => setConfirmar("quitar")}><X className="size-4" /> Quitarle el acceso</Button>}
             </div>
           ) : p.user_id ? (
             <p className="text-[14px] text-tinta-3 bg-hueso-2/60 rounded-[12px] px-3.5 py-3">Ya entra a la app con su cuenta.</p>
@@ -233,11 +291,22 @@ function FichaPro({ pro, onClose, businessId, horarios, cuenta, activos, onInvit
           )}
         </div>
 
+        <Link href="/panel/sueldos/" className="flex items-center gap-3 bg-tarjeta border border-linea rounded-[var(--radius-control)] px-4 min-h-[56px] transition-colors hover:border-gris">
+          <HandCoins className="size-[18px] text-tinta-3 shrink-0" />
+          <span className="flex-1 min-w-0"><span className="block font-medium">Comisión y sueldo</span><span className="block text-[13px] text-tinta-3 truncate">Qué porcentaje se lleva y cada cuánto le pagás</span></span>
+          <ChevronRight className="size-5 text-gris" />
+        </Link>
+
         {(activos > 1 || !p.active) && (
           <div className="bg-tarjeta border border-linea rounded-[var(--radius-control)] px-4">
             <Toggle on={activo} onChange={setActivo} label="Atiende turnos" hint={activo ? undefined : "Pausado: no se le pueden sacar turnos."} />
           </div>
         )}
+
+        <div className="pt-1">
+          <Button variant="fantasma" className="w-full text-mal" disabled={!puedoEliminar} onClick={() => setConfirmar("eliminar")}><Trash2 className="size-4" /> Eliminar del equipo</Button>
+          <p className="text-[13px] text-tinta-3 text-center mt-1 text-balance">{puedoEliminar ? "Si ya atendió turnos, se archiva: el historial no se pierde." : "Es la única persona que atiende: sumá a alguien más antes de sacarla."}</p>
+        </div>
       </div>
     </Sheet>
   );
@@ -362,6 +431,6 @@ function Opcion({ on, onClick, children }: { on: boolean; onClick: () => void; c
   return (
     <button type="button" role="radio" aria-checked={on} onClick={onClick}
       className={cx("h-11 px-4 rounded-[var(--radius-boton)] text-[14px] font-medium border inline-flex items-center gap-1.5 transition-[background-color,border-color,color] duration-150",
-        on ? "bg-tinta text-white border-tinta" : "bg-tarjeta text-tinta border-linea hover:border-gris")}>{children}</button>
+        on ? "bg-tinta text-sobre border-tinta" : "bg-tarjeta text-tinta border-linea hover:border-gris")}>{children}</button>
   );
 }

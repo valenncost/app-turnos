@@ -8,12 +8,16 @@ import { addDays, dayLong, dayNum, localDate, money, timeOf, waLink, weekdayShor
 import { ICONO } from "@/lib/rubros";
 import { Brand, Button, Card, Chip, Empty, FullMessage, Icon3D, Sheet, Skeleton, StatusPill, btnBase, btnSize, btnVariant, cx, WhatsAppButton } from "@/components/ui";
 import { AgregarAlCalendario } from "@/components/reserva";
+import { TarjetaEnTurno } from "@/components/sellos";
+import type { TarjetaMini } from "@/lib/data";
 
 type Turno = {
   service: string; price: number; starts_at: string; ends_at: string; status: string; professional: string;
   business: string; slug: string; address: string | null; whatsapp: string | null; cancel_limit_hours: number;
   // migración 0003
   professional_id?: string; reschedule_limit_hours?: number; days_ahead?: number; professionals?: { id: string; name: string }[];
+  // migración 0004: tarjeta de sellos del cliente (si el negocio la tiene activa)
+  brand_color?: string | null; card?: TarjetaMini | null;
 };
 type Slot = { starts_at: string; professional_id: string };
 const corto = (m: string) => (m.length < 140 && !m.includes("fetch") ? m : null);
@@ -73,8 +77,8 @@ function Reprogramar({ open, onClose, token, t, onListo }: { open: boolean; onCl
             return (
               <button key={d} type="button" role="option" aria-selected={on} aria-label={dayLong(`${d}T15:00:00Z`)} onClick={() => { setDia(d); setSlot(null); }}
                 className={cx("snap-start shrink-0 w-[56px] h-[68px] rounded-[16px] flex flex-col items-center justify-center gap-0.5 border transition-[background-color,border-color,transform] duration-200 ease-[var(--ease-salida)] active:scale-90",
-                  on ? "bg-tinta text-white border-tinta shadow-flota" : "bg-tarjeta border-linea hover:border-gris")}>
-                <span className={cx("text-[11px] font-medium capitalize", on ? "text-white/60" : "text-tinta-3")}>{d === hoy ? "Hoy" : weekdayShort(d)}</span>
+                  on ? "bg-tinta text-sobre border-tinta shadow-flota" : "bg-tarjeta border-linea hover:border-gris")}>
+                <span className={cx("text-[11px] font-medium capitalize", on ? "text-sobre/60" : "text-tinta-3")}>{d === hoy ? "Hoy" : weekdayShort(d)}</span>
                 <span className="num text-[18px] font-semibold tracking-[-0.02em]">{dayNum(d)}</span>
               </button>
             );
@@ -104,7 +108,7 @@ function Reprogramar({ open, onClose, token, t, onListo }: { open: boolean; onCl
                     return (
                       <button key={s.starts_at} type="button" role="radio" aria-checked={on} onClick={() => { setSlot(s); setErr(null); }}
                         className={cx("h-12 rounded-[12px] border num font-semibold tracking-[-0.01em] transition-[background-color,border-color,color,transform] duration-150 active:scale-90",
-                          on ? "bg-tinta text-white border-tinta" : "bg-tarjeta border-linea shadow-card hover:border-gris")}>
+                          on ? "bg-tinta text-sobre border-tinta" : "bg-tarjeta border-linea shadow-card hover:border-gris")}>
                         {timeOf(s.starts_at)}
                       </button>
                     );
@@ -207,6 +211,8 @@ export default function MiTurno() {
             detalle: `Con ${t.professional}. Para cambiarlo o cancelarlo: ${window.location.origin}/turno/${token}`, uid: token,
           }} />
         )}
+
+        {t.card && t.status !== "cancelado" && <TarjetaEnTurno card={t.card} negocio={t.business} color={t.brand_color} conQR />}
 
         <div className="space-y-2">
           {puedeMover && <Button size="lg" className="w-full" onClick={() => setMover(true)}><CalendarClock className="size-[18px]" /> Cambiar día u horario</Button>}

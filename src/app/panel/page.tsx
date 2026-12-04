@@ -5,7 +5,7 @@ import { ArrowUpRight, ChevronRight, Copy, Plus, Share2, X } from "lucide-react"
 import { toast } from "sonner";
 import { useBusiness } from "@/lib/useBusiness";
 import { useLive } from "@/lib/useLive";
-import { loadAppointments, loadCatalog, loadPayments, loadPorCobrar, type Appointment, type Payment, type Professional, type Service } from "@/lib/data";
+import { loadAppointments, loadCatalog, loadPayments, loadPorCobrar, vigentes, type Appointment, type Payment, type Professional, type Service } from "@/lib/data";
 import { addDays, dayRange, dayShort, localDate, money, timeOf, dayLong, plural } from "@/lib/format";
 import { ICONO, rubroIcon } from "@/lib/rubros";
 import { Button, Card, Empty, Icon3D, IconButton, Img, Money, SkeletonRows, cx, useEscritorio } from "@/components/ui";
@@ -33,7 +33,7 @@ export default function Inicio() {
     const r = dayRange(hoy);
     const desde = dayRange(addDays(hoy, -7)).from;
     const [t, p, c, pc] = await Promise.all([loadAppointments(b.id, desde, r.to, soloPro), loadPayments(b.id, r.from, r.to), loadCatalog(b.id), loadPorCobrar(b.id, desde, soloPro)]);
-    setSemana(t); setPagos(p); setCat(c); setSinCobrar(pc);
+    setSemana(t); setPagos(vigentes(p)); setCat(c); setSinCobrar(pc);
   }, [b.id, hoy, soloPro]);
   useEffect(() => { load(); }, [load]);
   useLive(b.id, VIVO, load);

@@ -136,8 +136,8 @@ export default function Agenda() {
             return (
               <button key={d} type="button" onClick={() => setDia(d)} aria-pressed={on} aria-label={dayLong(toISO(d, "12:00"))}
                 className={cx("relative h-[68px] rounded-[18px] flex flex-col items-center justify-center gap-0.5 border transition-[background-color,border-color,transform] duration-200 ease-[var(--ease-salida)] active:scale-90",
-                  on ? "bg-tinta text-white border-tinta shadow-flota" : "bg-tarjeta border-linea hover:border-gris")}>
-                <span className={cx("text-[11px] font-medium capitalize", on ? "text-white/60" : "text-tinta-3")}>{weekdayShort(d)}</span>
+                  on ? "bg-tinta text-sobre border-tinta shadow-flota" : "bg-tarjeta border-linea hover:border-gris")}>
+                <span className={cx("text-[11px] font-medium capitalize", on ? "text-sobre/60" : "text-tinta-3")}>{weekdayShort(d)}</span>
                 <span className="num text-[18px] font-semibold tracking-[-0.02em]">{dayNum(d)}</span>
                 {d === hoy && <span className="absolute bottom-1.5 size-1 rounded-full bg-acento" aria-hidden />}
               </button>
@@ -158,7 +158,7 @@ export default function Agenda() {
               return (
                 <button key={p.id} type="button" role="radio" aria-checked={on} onClick={() => elegirQuien(p.id)}
                   className={cx("shrink-0 h-11 px-3.5 rounded-[var(--radius-boton)] border text-[14px] font-medium transition-colors duration-150",
-                    on ? "bg-tinta text-white border-tinta" : "bg-tarjeta border-linea text-tinta hover:border-gris")}>{p.name}</button>
+                    on ? "bg-tinta text-sobre border-tinta" : "bg-tarjeta border-linea text-tinta hover:border-gris")}>{p.name}</button>
               );
             })}
           </div>

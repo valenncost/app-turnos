@@ -176,11 +176,11 @@ export function porCategoria<T extends { category?: string | null }>(items: T[])
 /* ---------- Fotos ---------- */
 export const BUCKET = "sitios";
 export const MAX_GALERIA = 12;
-export type TipoFoto = "logo" | "portada" | "galeria" | "equipo";
+export type TipoFoto = "logo" | "portada" | "galeria" | "equipo" | "productos" | "clientes";
 /** url: lo que se muestra. blob: si está, todavía no se subió */
 export type Foto = { url: string; blob?: Blob };
 
-const LADO: Record<TipoFoto, number> = { logo: 512, portada: 1600, galeria: 1200, equipo: 512 };
+const LADO: Record<TipoFoto, number> = { logo: 512, portada: 1600, galeria: 1200, equipo: 512, productos: 720, clientes: 1280 };
 
 function cargar(file: File) {
   return new Promise<HTMLImageElement>((ok, mal) => {
@@ -199,7 +199,7 @@ export async function prepararFoto(file: File, tipo: TipoFoto): Promise<Foto> {
   const img = await cargar(file);
   let sx = 0, sy = 0, sw = img.naturalWidth, sh = img.naturalHeight;
   if (!sw || !sh) throw new Error("No pudimos abrir esa foto. Probá con otra");
-  if (tipo === "logo" || tipo === "equipo") {
+  if (tipo === "logo" || tipo === "equipo" || tipo === "productos") {
     const l = Math.min(sw, sh);
     sx = (sw - l) / 2; sy = (sh - l) / 2; sw = sh = l;
   }

@@ -1,6 +1,7 @@
 "use client";
 import clsx from "clsx";
-import { X } from "lucide-react";
+import Link from "next/link";
+import { ArrowLeft, Minus, Plus, X } from "lucide-react";
 import { useEffect, useId, useRef, useState } from "react";
 import { APP_NAME } from "@/lib/brand";
 
@@ -40,7 +41,7 @@ export const btnBase =
   "relative inline-flex items-center justify-center gap-2 rounded-[var(--radius-boton)] font-semibold tracking-[-0.01em] select-none whitespace-nowrap transition-[transform,background-color,border-color,opacity] duration-150 active:scale-[0.97] disabled:opacity-40 disabled:active:scale-100";
 export const btnSize = { lg: "h-14 px-7 text-[16px]", md: "h-12 px-5 text-[15px]", sm: "h-11 px-4 text-[14px]" };
 export const btnVariant = {
-  primario: "bg-tinta text-white hover:bg-tinta-2",
+  primario: "bg-tinta text-sobre hover:bg-tinta-2",
   acento: "bg-acento text-tinta hover:brightness-105",
   secundario: "bg-tarjeta text-tinta border border-linea shadow-card hover:border-gris",
   fantasma: "text-tinta-2 hover:bg-hueso-2",
@@ -107,7 +108,7 @@ export function Input(p: React.InputHTMLAttributes<HTMLInputElement>) {
   return <input {...p} className={cx(inputCls, p.className)} />;
 }
 
-export function Textarea(p: React.TextareaHTMLAttributes<HTMLTextAreaElement>) {
+export function Textarea(p: React.ComponentProps<"textarea">) {
   return <textarea rows={3} {...p} className={cx(inputCls, "!h-auto py-3 leading-snug resize-none", p.className)} />;
 }
 
@@ -123,8 +124,8 @@ export function MoneyInput({ value, onChange, className, ...p }: Omit<React.Inpu
 export function Perilla({ on, chico }: { on: boolean; chico?: boolean }) {
   return (
     <span aria-hidden className={cx("rounded-full p-[3px] transition-colors duration-200 shrink-0", chico ? "w-[42px] h-[26px]" : "w-[52px] h-8", on ? "bg-tinta" : "bg-gris/60")}>
-      <span className={cx("block rounded-full bg-white shadow-[0_1px_3px_rgba(0,0,0,0.25)] transition-transform duration-200 ease-[var(--ease-salida)]",
-        chico ? "size-5" : "size-[26px]", on && (chico ? "translate-x-4" : "translate-x-5"))} />
+      <span className={cx("block rounded-full shadow-[0_1px_3px_rgba(0,0,0,0.25)] transition-transform duration-200 ease-[var(--ease-salida)]",
+        chico ? "size-5" : "size-[26px]", on ? "bg-sobre" : "bg-white", on && (chico ? "translate-x-4" : "translate-x-5"))} />
     </span>
   );
 }
@@ -140,6 +141,57 @@ export function Toggle({ on, onChange, label, hint, chico }: { on: boolean; onCh
       <Perilla on={on} chico={chico} />
     </button>
   );
+}
+
+/** Select con el mismo aspecto que un Input */
+export function Select({ className, children, ...p }: React.SelectHTMLAttributes<HTMLSelectElement>) {
+  return <select {...p} className={cx(inputCls, "appearance-none bg-no-repeat bg-[right_14px_center] pr-10 bg-[length:16px] bg-[image:var(--flecha-select)]", className)}>{children}</select>;
+}
+
+/** Cantidad con − y + (botones de 44 px). */
+export function Stepper({ value, onChange, min = 0, max = 999, label, sufijo, chico, editable }: {
+  value: number; onChange: (n: number) => void; min?: number; max?: number; label: string; sufijo?: string; chico?: boolean;
+  /** el número también se puede escribir (stock) */
+  editable?: boolean;
+}) {
+  const b = "size-11 shrink-0 grid place-items-center rounded-[10px] text-tinta transition-[background-color,transform] duration-150 hover:bg-hueso-2 active:scale-90 disabled:opacity-30 disabled:active:scale-100";
+  return (
+    <div role="group" aria-label={label} className={cx("inline-flex items-center rounded-[var(--radius-control)] border border-linea bg-tarjeta", chico ? "p-0" : "p-1")}>
+      <button type="button" className={b} aria-label={`Menos: ${label}`} disabled={value <= min} onClick={() => onChange(Math.max(min, value - 1))}><Minus className="size-[18px]" /></button>
+      {editable
+        ? <input inputMode="numeric" aria-label={label} value={String(value)} onFocus={(e) => e.target.select()}
+            onChange={(e) => onChange(Math.min(max, Math.max(min, Number(e.target.value.replace(/\D/g, "").slice(0, 5)) || 0)))}
+            className="num w-14 h-11 text-center text-[20px] font-semibold tracking-[-0.02em] bg-transparent outline-none rounded-[8px] focus:bg-hueso-2" />
+        : <span aria-live="polite" className={cx("num text-center font-semibold tracking-[-0.02em]", chico ? "min-w-8 text-[16px]" : "min-w-14 text-[20px]")}>{value}{sufijo && <span className="text-[13px] font-medium text-tinta-3 ml-1">{sufijo}</span>}</span>}
+      <button type="button" className={b} aria-label={`Más: ${label}`} disabled={value >= max} onClick={() => onChange(Math.min(max, value + 1))}><Plus className="size-[18px]" /></button>
+    </div>
+  );
+}
+
+/** Porcentaje: número de 0 a 100 con el % al lado */
+export function PctInput({ value, onChange, className, ...p }: Omit<React.InputHTMLAttributes<HTMLInputElement>, "value" | "onChange"> & { value: number | null; onChange: (n: number | null) => void }) {
+  return (
+    <span className={cx("relative block", className)}>
+      <input {...p} inputMode="numeric" value={value ?? ""} placeholder={p.placeholder ?? "0"}
+        onChange={(e) => { const t = e.target.value.replace(/\D/g, "").slice(0, 3); onChange(t === "" ? null : Math.min(100, Number(t))); }} className={cx(inputCls, "num pr-9")} />
+      <span aria-hidden className="absolute right-4 top-1/2 -translate-y-1/2 text-tinta-3 font-medium pointer-events-none">%</span>
+    </span>
+  );
+}
+
+/** Link para volver a la pantalla de antes */
+export function Volver({ href, children }: { href: string; children: React.ReactNode }) {
+  return (
+    <Link href={href} className="inline-flex items-center gap-1.5 min-h-11 -ml-1 pr-3 text-[14px] font-medium text-tinta-2 hover:text-tinta">
+      <ArrowLeft className="size-[18px]" /> {children}
+    </Link>
+  );
+}
+
+/** Aviso corto dentro de una pantalla (no es un error del formulario) */
+export function Aviso({ tono = "neutro", children, className }: { tono?: "neutro" | "alerta" | "ok" | "mal"; children: React.ReactNode; className?: string }) {
+  const c = { neutro: "bg-hueso-2/70 text-tinta-2", alerta: "bg-alerta-suave text-alerta", ok: "bg-ok-suave text-ok", mal: "bg-mal-suave text-mal" }[tono];
+  return <p className={cx("text-[13.5px] leading-snug rounded-[12px] px-3.5 py-3", c, className)}>{children}</p>;
 }
 
 /* ---------- Superficies ---------- */
@@ -190,7 +242,7 @@ export function Chip({ active, children, onClick, className }: { active?: boolea
     <button type="button" onClick={onClick} aria-pressed={active}
       className={cx(
         "h-11 px-4 rounded-[var(--radius-boton)] text-[14px] font-medium border transition-[transform,background-color,border-color,color] duration-150 active:scale-[0.96]",
-        active ? "bg-tinta text-white border-tinta" : "bg-tarjeta text-tinta border-linea hover:border-gris",
+        active ? "bg-tinta text-sobre border-tinta" : "bg-tarjeta text-tinta border-linea hover:border-gris",
         className,
       )}>
       {children}
@@ -213,7 +265,7 @@ export function Segmented<T extends string>({ value, onChange, options, label }:
 }
 
 /* ---------- Identidad de personas ---------- */
-const TINTES = ["bg-acento-suave text-alerta", "bg-ok-suave text-ok", "bg-[#eceaf7] text-[#4b4680]", "bg-[#e5eef6] text-[#2f5677]", "bg-hueso-2 text-tinta-2"];
+const TINTES = ["bg-acento-suave text-alerta", "bg-ok-suave text-ok", "bg-lila-suave text-lila", "bg-cielo-suave text-cielo", "bg-hueso-2 text-tinta-2"];
 export function Avatar({ name, size = 44, className }: { name: string; size?: number; className?: string }) {
   const n = [...name].reduce((s, c) => s + c.charCodeAt(0), 0);
   const ini = name.trim().split(/\s+/).slice(0, 2).map((w) => w[0]?.toUpperCase()).join("");
@@ -226,8 +278,10 @@ export function Avatar({ name, size = 44, className }: { name: string; size?: nu
 }
 
 /* ---------- Hoja: sube desde abajo en el celu, centrada en escritorio ---------- */
-export function Sheet({ open, onClose, title, children, footer }: {
+export function Sheet({ open, onClose, title, children, footer, ancha }: {
   open: boolean; onClose: () => void; title: string; children: React.ReactNode; footer?: React.ReactNode;
+  /** en escritorio, 560 px en vez de 440 (detalles con tablas) */
+  ancha?: boolean;
 }) {
   const [render, setRender] = useState(open);
   const [show, setShow] = useState(false);
@@ -275,10 +329,11 @@ export function Sheet({ open, onClose, title, children, footer }: {
   if (!render) return null;
   return (
     <div className="fixed inset-0 z-50 flex items-end sm:items-center justify-center sm:p-6">
-      <div className={cx("absolute inset-0 bg-tinta/45 backdrop-blur-[2px] transition-opacity duration-300", show ? "opacity-100" : "opacity-0")} onClick={onClose} />
+      <div className={cx("absolute inset-0 bg-black/50 backdrop-blur-[2px] transition-opacity duration-300", show ? "opacity-100" : "opacity-0")} onClick={onClose} />
       <div ref={panel} role="dialog" aria-modal="true" aria-labelledby={titleId} tabIndex={-1}
         className={cx(
-          "relative w-full sm:max-w-[440px] bg-hueso rounded-t-[28px] sm:rounded-[28px] max-h-[92dvh] flex flex-col shadow-hoja outline-none",
+          "relative w-full bg-hueso rounded-t-[28px] sm:rounded-[28px] max-h-[92dvh] flex flex-col shadow-hoja outline-none",
+          ancha ? "sm:max-w-[560px]" : "sm:max-w-[440px]",
           "transition-[transform,opacity] duration-300 ease-[var(--ease-salida)]",
           show ? "translate-y-0 opacity-100 sm:scale-100" : "translate-y-full sm:translate-y-4 sm:scale-[0.97] opacity-0 max-sm:opacity-100",
         )}>

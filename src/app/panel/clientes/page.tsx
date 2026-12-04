@@ -2,7 +2,7 @@
 import { Suspense, useCallback, useEffect, useState } from "react";
 import { useSearchParams } from "next/navigation";
 import Link from "next/link";
-import { ArrowLeft, ChevronRight, Search, X } from "lucide-react";
+import { ChevronRight, Search, X } from "lucide-react";
 import { toast } from "sonner";
 import { supabase, errorMsg } from "@/lib/supabase";
 import { useBusiness } from "@/lib/useBusiness";
@@ -10,8 +10,9 @@ import { useLive } from "@/lib/useLive";
 import type { Appointment, Client } from "@/lib/data";
 import { money, dayShort, timeOf, waLink, plural } from "@/lib/format";
 import { ICONO } from "@/lib/rubros";
-import { Avatar, Button, Card, Empty, Icon3D, Input, Money, PageHeader, Skeleton, SkeletonRows, StatusPill, WhatsAppButton } from "@/components/ui";
+import { Avatar, Button, Card, Empty, Icon3D, Input, Money, PageHeader, Skeleton, SkeletonRows, StatusPill, Volver as VolverA, WhatsAppButton } from "@/components/ui";
 import { CobrarSheet } from "@/components/sheets";
+import { FotosCliente, NotasPrivadas, SellosCliente } from "@/components/ficha-extra";
 
 const VIVO_LISTA = ["clients"] as const;
 const VIVO_FICHA = ["clients", "appointments", "payments"] as const;
@@ -79,11 +80,7 @@ function Lista() {
   );
 }
 
-const Volver = () => (
-  <Link href="/panel/clientes/" className="inline-flex items-center gap-1.5 min-h-11 -ml-1 pr-3 text-[14px] font-medium text-tinta-2 hover:text-tinta">
-    <ArrowLeft className="size-[18px]" /> Clientes
-  </Link>
-);
+const Volver = () => <VolverA href="/panel/clientes/">Clientes</VolverA>;
 
 function Ficha({ id }: { id: string }) {
   const { business } = useBusiness();
@@ -93,6 +90,8 @@ function Ficha({ id }: { id: string }) {
   const [notas, setNotas] = useState("");
   const [guardando, setGuardando] = useState(false);
   const [saldar, setSaldar] = useState(false);
+  const [vivo, setVivo] = useState(0);
+  const privadas = business!.private_notes ?? business!.rubro === "psicologia";
 
   const load = useCallback(async () => {
     const [{ data: cl }, { data: ts }, { data: d }] = await Promise.all([
@@ -105,7 +104,7 @@ function Ficha({ id }: { id: string }) {
   useEffect(() => { load(); }, [load]);
   // en vivo: no pisa las notas si las está escribiendo
   const escribiendo = c != null && notas !== (c.notes ?? "");
-  useLive(business!.id, VIVO_FICHA, () => { if (!escribiendo) load(); });
+  useLive(business!.id, VIVO_FICHA, () => { if (!escribiendo) { load(); setVivo((n) => n + 1); } });
 
   if (c === undefined) return (
     <div className="space-y-5 max-w-[680px]" aria-busy="true">
@@ -172,11 +171,17 @@ function Ficha({ id }: { id: string }) {
 
       <section>
         <label htmlFor="notas" className="subtitulo block mb-1">Notas</label>
-        <p className="text-[13px] text-tinta-3 mb-2.5">Preferencias, alergias, lo que se hizo la última vez. Solo las ves vos.</p>
+        <p className="text-[13px] text-tinta-3 mb-2.5">Preferencias, alergias, lo que se hizo la última vez. {privadas ? "Las ve todo tu equipo; el cliente, no." : "Solo las ve tu equipo."}</p>
         <textarea id="notas" value={notas} onChange={(e) => setNotas(e.target.value)} rows={3} placeholder="Ej.: fade bajo, no le gusta la navaja"
-          className="w-full rounded-[var(--radius-control)] bg-white border border-linea p-4 outline-none transition-[border-color,box-shadow] duration-150 hover:border-gris focus:border-tinta focus:shadow-[0_0_0_3px_rgba(18,18,18,0.08)] resize-y min-h-24" />
+          className="w-full rounded-[var(--radius-control)] bg-tarjeta border border-linea p-4 outline-none transition-[border-color,box-shadow] duration-150 hover:border-gris focus:border-tinta focus:shadow-[0_0_0_3px_rgba(18,18,18,0.08)] resize-y min-h-24" />
         {cambio && <Button size="sm" className="mt-2 animate-aparece" loading={guardando} onClick={guardarNotas}>Guardar notas</Button>}
       </section>
+
+      {privadas && <NotasPrivadas clientId={id} />}
+
+      <SellosCliente clientId={id} nombre={c.name} telefono={c.phone} version={vivo} />
+
+      <FotosCliente clientId={id} turnos={turnos} />
 
       <section>
         <h2 className="subtitulo mb-3">Historial</h2>

@@ -20,6 +20,8 @@ export type Business = {
   transfer_alias?: string | null; lat?: number | null; lng?: number | null; site?: unknown;
   // Equipo y agenda (migración 0003)
   reschedule_limit_hours?: number; online_booking?: boolean; allow_past?: boolean;
+  // Fichas (migración 0004): notas que solo lee quien las escribe
+  private_notes?: boolean;
 };
 
 type Ctx = {

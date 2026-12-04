@@ -2,16 +2,16 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
-import { ArrowUpRight, LogOut, Paintbrush } from "lucide-react";
+import { ArrowUpRight, ChevronRight, Paintbrush } from "lucide-react";
 import { toast } from "sonner";
 import { supabase, errorMsg } from "@/lib/supabase";
-import { ROL, useBusiness } from "@/lib/useBusiness";
+import { useBusiness } from "@/lib/useBusiness";
 import { loadCatalog, loadHorarios, type Horarios, type Professional, type Service } from "@/lib/data";
 import { aSemana, aTramos, conHorarioPropio, diaMal, type Semana } from "@/lib/agenda";
 import { duration } from "@/lib/format";
 import { ICONO, RUBROS, rubroIcon } from "@/lib/rubros";
-import { Avatar, Button, Card, Field, Icon3D, Img, PageHeader, Seccion, Toggle, inputCls } from "@/components/ui";
-import { DIAS, EditorHorario } from "@/components/ajustes/horario-editor";
+import { Button, Card, Field, Icon3D, Img, PageHeader, Seccion, Toggle, inputCls } from "@/components/ui";
+import { EditorHorario } from "@/components/ajustes/horario-editor";
 import { SeccionServicios } from "@/components/ajustes/servicios";
 import { SeccionEquipo } from "@/components/ajustes/equipo";
 
@@ -27,69 +27,14 @@ function Select({ label, value, onChange, options, fmt }: { label: string; value
 }
 const limite = (n: number) => (n === 0 ? "Último momento" : `${n} h antes`);
 
-function Cuenta() {
-  const router = useRouter();
-  const { user, rol } = useBusiness();
-  return (
-    <Seccion icon={ICONO.candado} title="Tu cuenta">
-      <Card className="p-4 flex items-center gap-3">
-        <span className="flex-1 min-w-0">
-          <span className="block text-[13px] text-tinta-3">Entraste como {ROL[rol].nombre.toLowerCase()}</span>
-          <span className="block font-medium truncate">{user?.email ?? "–"}</span>
-        </span>
-        <Button variant="secundario" size="sm" onClick={async () => { await supabase.auth.signOut(); router.replace("/ingresar/"); }}>
-          <LogOut className="size-4" /> Salir
-        </Button>
-      </Card>
-    </Seccion>
-  );
-}
-
-/** Lo que ve un profesional: su ficha, su horario y su cuenta. El resto lo maneja el dueño. */
-function MiCuenta() {
-  const { business, proId } = useBusiness();
-  const b = business!;
-  const [yo, setYo] = useState<Professional | null>(null);
-  const [horarios, setHorarios] = useState<Horarios | null>(null);
-  useEffect(() => {
-    loadCatalog(b.id).then((c) => setYo(c.professionals.find((p) => p.id === proId) ?? null));
-    loadHorarios(b.id).then(setHorarios);
-  }, [b.id, proId]);
-  const semana = horarios && proId ? aSemana(conHorarioPropio(horarios, proId) ? horarios.pros[proId] : horarios.local) : null;
-  return (
-    <div className="space-y-9 max-w-[680px]">
-      <PageHeader eyebrow={b.name} title="Mi cuenta" />
-      <div className="tarjeta-tinta rounded-[var(--radius-card)] flex items-center gap-4 p-4">
-        {yo?.photo_url ? <Img src={yo.photo_url} className="size-14 rounded-2xl object-cover" /> : <Avatar name={yo?.name ?? "·"} size={56} className="!rounded-2xl" />}
-        <span className="flex-1 min-w-0">
-          <span className="block font-semibold tracking-[-0.01em] truncate">{yo?.name ?? "…"}</span>
-          <span className="block text-[13px] text-white/60 truncate">Profesional en {b.name}</span>
-        </span>
-      </div>
-      <Seccion icon={ICONO.reloj} title="Tu horario" text={horarios && proId && conHorarioPropio(horarios, proId) ? "Tenés un horario propio." : "Atendés en el horario del local."}>
-        <Card className="divide-y divide-linea">
-          {DIAS.map(({ n, l }) => (
-            <div key={n} className="flex items-center justify-between gap-4 px-4 min-h-[48px] py-2 text-[15px]">
-              <span className="font-medium">{l}</span>
-              {semana?.[n] ? (
-                <span className="num text-right">
-                  <span className="block text-tinta-2">{semana[n]!.abre.replace(/^0/, "")} a {semana[n]!.cierra.replace(/^0/, "")}</span>
-                  {semana[n]!.recesos.map((r) => <span key={r.desde} className="block text-[13px] text-tinta-3">receso {r.desde.replace(/^0/, "")} a {r.hasta.replace(/^0/, "")}</span>)}
-                </span>
-              ) : <span className="text-tinta-3">{semana ? "Cerrado" : "…"}</span>}
-            </div>
-          ))}
-        </Card>
-        <p className="text-[13px] text-tinta-3 mt-2.5 px-1">Si necesitás cambiarlo, pedíselo al dueño o a un encargado. Para un rato puntual, bloqueá el horario desde la Agenda.</p>
-      </Seccion>
-      <Cuenta />
-    </div>
-  );
-}
-
 export default function Ajustes() {
+  const router = useRouter();
   const { business, gestor, reload } = useBusiness();
   const b = business!;
+  const privadasAntes = b.private_notes ?? b.rubro === "psicologia";
+  const [privadas, setPrivadas] = useState(privadasAntes);
+  // el profesional no tiene Ajustes: lo suyo está en Mi cuenta
+  useEffect(() => { if (!gestor) router.replace("/panel/cuenta/"); }, [gestor, router]);
   const [services, setServices] = useState<Service[] | null>(null);
   const [pros, setPros] = useState<Professional[]>([]);
   const [horarios, setHorarios] = useState<Horarios>({ local: [], pros: {} });
@@ -112,11 +57,12 @@ export default function Ajustes() {
 
   const horasMal = useMemo(() => Object.values(semana).some((d) => d && diaMal(d)), [semana]);
   const horasCambiadas = guardada !== "" && JSON.stringify(semana) !== guardada;
-  if (!gestor) return <MiCuenta />;
+  if (!gestor) return null;
 
   async function guardarReglas() {
     setSaving("reglas");
-    const { error } = await supabase.from("businesses").update(reglas).eq("id", b.id);
+    // private_notes es de la migración 0004: viaja solo si se tocó
+    const { error } = await supabase.from("businesses").update(privadas !== privadasAntes ? { ...reglas, private_notes: privadas } : reglas).eq("id", b.id);
     setSaving(null);
     if (error) return toast.error(errorMsg(error));
     toast.success("Guardado"); reload();
@@ -132,7 +78,7 @@ export default function Ajustes() {
     toast.success("Horarios guardados"); load();
   }
 
-  const reglasCambiadas = JSON.stringify(reglas) !== JSON.stringify({
+  const reglasCambiadas = privadas !== privadasAntes || JSON.stringify(reglas) !== JSON.stringify({
     online_booking: b.online_booking ?? true, autoconfirm: b.autoconfirm, block_if_debt: b.block_if_debt, require_email: b.require_email,
     min_advance_minutes: b.min_advance_minutes, days_ahead: b.days_ahead, cancel_limit_hours: b.cancel_limit_hours,
     reschedule_limit_hours: b.reschedule_limit_hours ?? 2, allow_past: b.allow_past ?? false,
@@ -205,10 +151,28 @@ export default function Ajustes() {
           <Toggle on={reglas.allow_past} onChange={(v) => setReglas({ ...reglas, allow_past: v })} label="Permitir cargar turnos pasados"
             hint="Para anotar después lo que ya atendiste. Apagado, solo se agenda de ahora en adelante." />
         </Card>
+      </Seccion>
+
+      <Seccion id="clientes" icon={ICONO.ficha} title="Clientes" text="Fichas y fidelización.">
+        <Card className="divide-y divide-linea overflow-hidden">
+          <div className="px-4">
+            <Toggle on={privadas} onChange={setPrivadas} label="Notas privadas por profesional"
+              hint="Para consultorios: cada uno escribe notas de sus pacientes que nadie más puede leer, ni el dueño." />
+          </div>
+          <Link href="/panel/fidelizacion/" className="flex items-center gap-3 px-4 min-h-[64px] py-2.5 transition-colors hover:bg-hueso/60">
+            <Icon3D src={ICONO.regalo} size={28} className="!drop-shadow-none shrink-0" />
+            <span className="flex-1 min-w-0"><span className="block font-medium">Tarjeta de sellos</span><span className="block text-[13px] text-tinta-3 truncate">Visitas necesarias, premios y cómo viene</span></span>
+            <ChevronRight className="size-5 text-gris" />
+          </Link>
+        </Card>
         <Button className="w-full mt-4" loading={saving === "reglas"} disabled={!reglasCambiadas} onClick={guardarReglas}>{reglasCambiadas ? "Guardar reglas" : "Reglas guardadas"}</Button>
       </Seccion>
 
-      <Cuenta />
+      <Link href="/panel/cuenta/" className="flex items-center gap-3 bg-tarjeta border border-linea shadow-card rounded-[var(--radius-card)] px-4 min-h-[68px] py-3 transition-colors hover:border-gris">
+        <span className="size-11 rounded-[14px] bg-hueso grid place-items-center shrink-0"><Icon3D src={ICONO.persona} size={28} className="!drop-shadow-none" /></span>
+        <span className="flex-1 min-w-0"><span className="block font-semibold tracking-[-0.01em]">Mi cuenta</span><span className="block text-[13px] text-tinta-3 truncate">Tus datos, modo oscuro, cerrar sesión</span></span>
+        <ChevronRight className="size-5 text-gris" />
+      </Link>
     </div>
   );
 }

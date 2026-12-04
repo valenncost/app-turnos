@@ -2,13 +2,15 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import { toast } from "sonner";
-import { CalendarClock, Check, ChevronRight, Search, Trash2 } from "lucide-react";
+import { CalendarClock, Check, ChevronRight, Plus, Search, Trash2 } from "lucide-react";
 import { supabase, errorMsg } from "@/lib/supabase";
 import { addDays, dayNum, duration, localDate, money, toISO, timeOf, dayLong, waLink, weekdayShort } from "@/lib/format";
 import { ICONO } from "@/lib/rubros";
-import { loadAppointments, loadBlocks, loadHorarios, type Appointment, type Block, type Client, type Expense, type Horarios, type Professional, type Service } from "@/lib/data";
+import { useBusiness } from "@/lib/useBusiness";
+import { loadAppointments, loadBlocks, loadCatalog, loadHorarios, loadProducts, type Appointment, type Block, type Client, type Expense, type Horarios, type Product, type Professional, type Service } from "@/lib/data";
 import { aHora, horaCorta, libres, minDelDia, ocupadosDe, tramosDe } from "@/lib/agenda";
-import { Avatar, Button, Chip, Empty, Field, Input, MoneyInput, Segmented, Sheet, Skeleton, StatusPill, WhatsAppButton, btnBase, btnSize, btnVariant, cx, useLast } from "./ui";
+import { Avatar, Aviso, Button, Chip, Empty, Field, Input, Money, MoneyInput, Segmented, Sheet, Skeleton, StatusPill, WhatsAppButton, btnBase, btnSize, btnVariant, cx, useLast } from "./ui";
+import { ElegirProductos, itemsCarrito, totalCarrito, type Carrito } from "./caja";
 
 const Label = ({ children }: { children: React.ReactNode }) => <p className="text-[13px] font-medium text-tinta-2 mb-2">{children}</p>;
 
@@ -135,7 +137,7 @@ export function NewAppointmentSheet({ open, onClose, businessId, professionals, 
               options={[{ value: "buscar", label: "De tu base" }, { value: "nuevo", label: "Nuevo" }, { value: "ocasional", label: "Sin datos" }]} />
             <div className="mt-3">
               {modo === "buscar" && (client ? (
-                <div className="flex items-center gap-3 bg-white border border-tinta rounded-[var(--radius-control)] pl-3 pr-2 h-[60px] animate-aparece">
+                <div className="flex items-center gap-3 bg-tarjeta border border-tinta rounded-[var(--radius-control)] pl-3 pr-2 h-[60px] animate-aparece">
                   <Avatar name={client.name} size={36} />
                   <span className="flex-1 min-w-0"><span className="block font-medium truncate">{client.name}</span>{client.phone && <span className="block text-[13px] text-tinta-3 num">{client.phone}</span>}</span>
                   <Button variant="fantasma" size="sm" onClick={() => setClient(null)}>Cambiar</Button>
@@ -148,7 +150,7 @@ export function NewAppointmentSheet({ open, onClose, businessId, professionals, 
                   </div>
                   {clients?.map((c) => (
                     <button key={c.id} type="button" onClick={() => setClient(c)}
-                      className="w-full flex items-center gap-3 text-left pl-3 pr-4 h-14 bg-white border border-linea rounded-[var(--radius-control)] transition-[border-color,transform] duration-150 hover:border-gris active:scale-[0.99]">
+                      className="w-full flex items-center gap-3 text-left pl-3 pr-4 h-14 bg-tarjeta border border-linea rounded-[var(--radius-control)] transition-[border-color,transform] duration-150 hover:border-gris active:scale-[0.99]">
                       <Avatar name={c.name} size={32} />
                       <span className="flex-1 font-medium truncate">{c.name}</span>
                       {c.phone && <span className="text-tinta-3 text-[13px] num">{c.phone}</span>}
@@ -239,49 +241,83 @@ export function BlockSheet({ open, onClose, businessId, defaultDate, defaultProI
   );
 }
 
-/* ---------- Cobrar (turno, deuda o cobro suelto) ---------- */
+/* ---------- Cobrar (turno, deuda, cobro suelto o productos) ---------- */
 export function CobrarSheet({ open, onClose, businessId, appointment, clientId, suggested, title, onSaved }: {
   open: boolean; onClose: () => void; businessId: string; appointment?: Appointment | null; clientId?: string | null;
   suggested: number; title: string; onSaved: () => void;
 }) {
+  const { gestor, proId: miPro } = useBusiness();
   const [metodo, setMetodo] = useState<"efectivo" | "transferencia" | "mixto">("efectivo");
   const [monto, setMonto] = useState(0);
   const [efectivo, setEfectivo] = useState(0);
   const [concepto, setConcepto] = useState("");
   const [saving, setSaving] = useState<"cobrar" | "deuda" | null>(null);
+  // productos: se venden solos (cobro suelto) o sumados al cobro de un turno
+  const [que, setQue] = useState<"monto" | "productos">("monto");
+  const [productos, setProductos] = useState<Product[]>([]);
+  const [pros, setPros] = useState<Professional[]>([]);
+  const [carrito, setCarrito] = useState<Carrito>({});
+  const [sumar, setSumar] = useState(false);
+  const [vendedor, setVendedor] = useState<string | null>(null);
   const appt = useLast(appointment);
-  useEffect(() => { if (open) { setMonto(suggested); setEfectivo(Math.round(suggested / 2)); setMetodo("efectivo"); setConcepto(""); } }, [open, suggested]);
-
   const a = appointment === undefined ? null : appt;
-  const cash = metodo === "efectivo" ? monto : metodo === "mixto" ? Math.min(efectivo, monto) : 0;
-  const transfer = monto - cash;
   const suelto = !a && !clientId;
+  const turnoId = appointment?.id, turnoPro = appointment?.professional_id;
+  useEffect(() => {
+    if (!open) return;
+    setMonto(suggested); setEfectivo(Math.round(suggested / 2)); setMetodo("efectivo"); setConcepto(""); setQue("monto"); setCarrito({}); setSumar(false);
+    setVendedor(turnoPro ?? miPro ?? null);
+    if (clientId && !turnoId) return; // saldar una deuda: sin productos
+    loadProducts(businessId).then((p) => setProductos(p.filter((x) => x.active)));
+    loadCatalog(businessId).then((c) => setPros(c.professionals.filter((x) => x.active)));
+  }, [open, suggested, businessId, clientId, turnoId, turnoPro, miPro]);
+
+  const hayProductos = productos.length > 0 && !(clientId && !a);
+  const soloProductos = suelto && que === "productos";
+  const conProductos = soloProductos || (!!a && sumar);
+  const items = conProductos ? itemsCarrito(carrito) : [];
+  const deProductos = conProductos ? totalCarrito(productos, carrito) : 0;
+  const base = soloProductos ? 0 : monto;
+  const total = base + deProductos;
+  const cash = metodo === "efectivo" ? total : metodo === "mixto" ? Math.min(efectivo, total) : 0;
+  const transfer = total - cash;
 
   async function guardar(dejarDeuda = false) {
     setSaving(dejarDeuda ? "deuda" : "cobrar");
     try {
-      if (a) {
-        const { error } = await supabase.from("appointments").update({ status: "completado" }).eq("id", a.id);
-        if (error) throw error;
-      }
-      if (!dejarDeuda && monto > 0) {
-        const { error } = await supabase.from("payments").insert({
-          business_id: businessId, appointment_id: a?.id ?? null, client_id: a?.client_id ?? clientId ?? null,
-          method: metodo, cash_amount: cash, transfer_amount: transfer,
-          concept: a ? a.service_name : suelto ? concepto.trim() || "Cobro suelto" : "Pago de deuda",
+      if (!dejarDeuda && items.length) {
+        // con productos, todo va junto por la base: cobro, venta y stock (y el turno queda atendido)
+        const { error } = await supabase.rpc("sell", {
+          p_business: businessId, p_items: items, p_method: metodo, p_cash: cash, p_transfer: transfer, p_seller: vendedor,
+          p_appointment: a?.id ?? null, p_client: null, p_service_amount: base, p_concept: null,
         });
         if (error) throw error;
+      } else {
+        if (a) {
+          const { error } = await supabase.from("appointments").update({ status: "completado" }).eq("id", a.id);
+          if (error) throw error;
+        }
+        if (!dejarDeuda && monto > 0) {
+          const { error } = await supabase.from("payments").insert({
+            business_id: businessId, appointment_id: a?.id ?? null, client_id: a?.client_id ?? clientId ?? null,
+            method: metodo, cash_amount: cash, transfer_amount: transfer,
+            concept: a ? a.service_name : suelto ? concepto.trim() || "Cobro suelto" : "Pago de deuda",
+          });
+          if (error) throw error;
+        }
       }
-      toast.success(dejarDeuda ? "Quedó anotado como deuda" : `Cobraste ${money(monto)}`);
+      toast.success(dejarDeuda ? "Quedó anotado como deuda" : `Cobraste ${money(total)}`);
       onSaved(); onClose();
     } catch (e) { toast.error(errorMsg(e)); } finally { setSaving(null); }
   }
 
+  const quienVende = hayProductos && conProductos && gestor && pros.length > 1;
   return (
     <Sheet open={open} onClose={onClose} title={title}
       footer={<>
-        <Button size="lg" variant="acento" className="w-full" loading={saving === "cobrar"} disabled={monto <= 0 || saving === "deuda"} onClick={() => guardar(false)}>
-          Cobrar <span className="num">{money(monto)}</span>
+        {conProductos && !!a && deProductos > 0 && <p className="text-[13px] text-tinta-3 text-center num -mt-0.5 mb-1">{a.service_name} {money(base)} + productos {money(deProductos)}</p>}
+        <Button size="lg" variant="acento" className="w-full" loading={saving === "cobrar"} disabled={total <= 0 || saving === "deuda" || (soloProductos && !items.length)} onClick={() => guardar(false)}>
+          Cobrar <span className="num">{money(total)}</span>
         </Button>
         {a?.client_id && (
           <Button variant="fantasma" className="w-full" loading={saving === "deuda"} disabled={saving === "cobrar"} onClick={() => guardar(true)}>
@@ -291,7 +327,7 @@ export function CobrarSheet({ open, onClose, businessId, appointment, clientId, 
       </>}>
       <div className="space-y-5">
         {a && (
-          <div className="flex items-center gap-3 bg-white border border-linea rounded-2xl p-3.5">
+          <div className="flex items-center gap-3 bg-tarjeta border border-linea rounded-2xl p-3.5">
             <Avatar name={a.clients?.name ?? "?"} size={40} />
             <div className="min-w-0">
               <p className="font-medium truncate">{a.clients?.name ?? "Cliente ocasional"}</p>
@@ -299,20 +335,50 @@ export function CobrarSheet({ open, onClose, businessId, appointment, clientId, 
             </div>
           </div>
         )}
-        <label className="block text-center py-3">
-          <span className="eyebrow block mb-1">Monto</span>
-          <MoneyInput value={monto} onChange={setMonto} autoComplete="off"
-            className="!h-[68px] !text-[44px] font-semibold tracking-[-0.04em] text-center !bg-transparent !border-0 !shadow-none !px-0 caret-acento" />
-        </label>
+        {suelto && hayProductos && (
+          <Segmented label="Qué cobrás" value={que} onChange={setQue} options={[{ value: "monto", label: "Un monto" }, { value: "productos", label: "Productos" }]} />
+        )}
+        {soloProductos ? (
+          <div className="text-center py-3" aria-live="polite">
+            <span className="eyebrow block mb-1">Total</span>
+            <Money value={total} className={cx("block text-[44px] h-[68px] leading-[68px]", total === 0 && "text-gris")} />
+          </div>
+        ) : (
+          <label className="block text-center py-3">
+            <span className="eyebrow block mb-1">{conProductos ? "Por el turno" : "Monto"}</span>
+            <MoneyInput value={monto} onChange={setMonto} autoComplete="off"
+              className="!h-[68px] !text-[44px] font-semibold tracking-[-0.04em] text-center !bg-transparent !border-0 !shadow-none !px-0 caret-acento" />
+          </label>
+        )}
+        {conProductos && (
+          <div className="space-y-4 animate-aparece">
+            <ElegirProductos productos={productos} value={carrito} onChange={setCarrito} />
+            {quienVende && (
+              <div>
+                <Label>Quién lo vendió</Label>
+                <div className="flex flex-wrap gap-2" role="radiogroup" aria-label="Quién lo vendió">
+                  {pros.map((p) => <Chip key={p.id} active={vendedor === p.id} onClick={() => setVendedor(p.id)}>{p.name}</Chip>)}
+                  <Chip active={vendedor === null} onClick={() => setVendedor(null)}>El local</Chip>
+                </div>
+              </div>
+            )}
+          </div>
+        )}
+        {!!a && hayProductos && !sumar && (
+          <button type="button" onClick={() => setSumar(true)}
+            className="w-full flex items-center gap-3 bg-tarjeta border border-dashed border-gris/70 rounded-[var(--radius-control)] pl-3 pr-4 min-h-[52px] text-left text-[15px] font-medium transition-colors hover:border-tinta">
+            <span className="size-8 rounded-[10px] bg-hueso grid place-items-center"><Plus className="size-4" /></span> ¿Se lleva un producto?
+          </button>
+        )}
         <Segmented label="Forma de pago" value={metodo} onChange={setMetodo}
           options={[{ value: "efectivo", label: "Efectivo" }, { value: "transferencia", label: "Transferencia" }, { value: "mixto", label: "Mixto" }]} />
         {metodo === "mixto" && (
           <div className="grid grid-cols-2 gap-3 animate-aparece">
-            <Field label="En efectivo"><MoneyInput value={efectivo} onChange={(n) => setEfectivo(Math.min(n, monto))} /></Field>
+            <Field label="En efectivo"><MoneyInput value={Math.min(efectivo, total)} onChange={(n) => setEfectivo(Math.min(n, total))} /></Field>
             <Field label="Por transferencia"><Input disabled className="num" value={money(transfer)} readOnly /></Field>
           </div>
         )}
-        {suelto && <Field label="Concepto (opcional)"><Input value={concepto} onChange={(e) => setConcepto(e.target.value)} placeholder="Venta de producto, seña…" /></Field>}
+        {suelto && !soloProductos && <Field label="Concepto (opcional)"><Input value={concepto} onChange={(e) => setConcepto(e.target.value)} placeholder="Seña, propina, venta de mostrador…" /></Field>}
       </div>
     </Sheet>
   );
@@ -363,7 +429,7 @@ export function AppointmentSheet({ appointment, onClose, onCobrar, onReprogramar
         </>
       )) : undefined}>
       <div className="space-y-3">
-        <div className="bg-white border border-linea rounded-[var(--radius-card)] p-5">
+        <div className="bg-tarjeta border border-linea rounded-[var(--radius-card)] p-5">
           <div className="flex items-center justify-between gap-3">
             <p className="text-[13px] text-tinta-3 first-letter:uppercase">{dayLong(a.starts_at)}</p>
             <StatusPill status={a.status} />
@@ -379,7 +445,7 @@ export function AppointmentSheet({ appointment, onClose, onCobrar, onReprogramar
         </div>
 
         {a.client_id ? (
-          <Link href={`/panel/clientes/?id=${a.client_id}`} className="flex items-center gap-3 bg-white border border-linea rounded-[var(--radius-card)] p-4 min-h-[68px] transition-colors hover:border-gris">
+          <Link href={`/panel/clientes/?id=${a.client_id}`} className="flex items-center gap-3 bg-tarjeta border border-linea rounded-[var(--radius-card)] p-4 min-h-[68px] transition-colors hover:border-gris">
             <Avatar name={a.clients?.name ?? "?"} size={40} />
             <span className="flex-1 min-w-0">
               <span className="block font-medium truncate">{a.clients?.name ?? "Cliente"}</span>
@@ -388,7 +454,7 @@ export function AppointmentSheet({ appointment, onClose, onCobrar, onReprogramar
             <ChevronRight className="size-5 text-gris" />
           </Link>
         ) : (
-          <div className="flex items-center gap-3 bg-white border border-linea rounded-[var(--radius-card)] p-4">
+          <div className="flex items-center gap-3 bg-tarjeta border border-linea rounded-[var(--radius-card)] p-4">
             <Avatar name="?" size={40} /><span className="font-medium">Cliente ocasional</span>
           </div>
         )}
@@ -476,8 +542,8 @@ export function ReprogramarSheet({ appointment, onClose, businessId, professiona
               return (
                 <button key={d} type="button" role="option" aria-selected={on} aria-label={dayLong(toISO(d, "12:00"))} onClick={() => { setDia(d); setMin(null); }}
                   className={cx("snap-start shrink-0 w-[54px] h-[64px] rounded-[14px] flex flex-col items-center justify-center gap-0.5 border transition-[background-color,border-color,transform] duration-200 ease-[var(--ease-salida)] active:scale-90",
-                    on ? "bg-tinta text-white border-tinta" : "bg-tarjeta border-linea hover:border-gris")}>
-                  <span className={cx("text-[11px] font-medium capitalize", on ? "text-white/60" : "text-tinta-3")}>{d === hoy ? "Hoy" : weekdayShort(d)}</span>
+                    on ? "bg-tinta text-sobre border-tinta" : "bg-tarjeta border-linea hover:border-gris")}>
+                  <span className={cx("text-[11px] font-medium capitalize", on ? "text-sobre/60" : "text-tinta-3")}>{d === hoy ? "Hoy" : weekdayShort(d)}</span>
                   <span className="num text-[17px] font-semibold tracking-[-0.02em]">{dayNum(d)}</span>
                 </button>
               );
@@ -509,7 +575,7 @@ export function ReprogramarSheet({ appointment, onClose, businessId, professiona
                     {g.h.map((m) => (
                       <button key={m} type="button" role="radio" aria-checked={min === m} onClick={() => setMin(m)}
                         className={cx("h-11 rounded-[12px] border num font-semibold tracking-[-0.01em] transition-[background-color,border-color,color,transform] duration-150 active:scale-90",
-                          min === m ? "bg-tinta text-white border-tinta" : "bg-tarjeta border-linea hover:border-gris")}>
+                          min === m ? "bg-tinta text-sobre border-tinta" : "bg-tarjeta border-linea hover:border-gris")}>
                         {horaCorta(m)}
                       </button>
                     ))}
@@ -602,19 +668,25 @@ export const CATEGORIAS = [
   { id: "alquiler", label: "Alquiler", icon: ICONO.tienda },
   { id: "servicios", label: "Servicios", icon: ICONO.rayo },
   { id: "sueldos", label: "Sueldos", icon: ICONO.equipo },
+  { id: "adelanto", label: "Adelanto", icon: ICONO.moneda },
   { id: "otros", label: "Otros", icon: ICONO.recibo },
 ] as const;
 export const categoria = (id: string) => CATEGORIAS.find((c) => c.id === id) ?? CATEGORIAS[CATEGORIAS.length - 1];
 
-/** Anotar un gasto nuevo, o editar / borrar uno que ya está */
-export function ExpenseSheet({ open, onClose, businessId, userId, expense, onSaved }: {
+/** Anotar un gasto nuevo (o un adelanto a alguien del equipo), o editar / borrar uno que ya está */
+export function ExpenseSheet({ open, onClose, businessId, userId, expense, adelantoPara, onSaved }: {
   open: boolean; onClose: () => void; businessId: string; userId?: string; expense?: Expense | null; onSaved: () => void;
+  /** abre directo como adelanto para esa persona (desde Sueldos) */
+  adelantoPara?: string | null;
 }) {
   const hoy = localDate();
   const [monto, setMonto] = useState(0);
   const [concepto, setConcepto] = useState("");
   const [cat, setCat] = useState("insumos");
   const [fecha, setFecha] = useState(hoy);
+  const [con, setCon] = useState<"efectivo" | "transferencia">("efectivo");
+  const [persona, setPersona] = useState<string | null>(null);
+  const [pros, setPros] = useState<Professional[]>([]);
   const [saving, setSaving] = useState<"guardar" | "borrar" | null>(null);
   const [confirmar, setConfirmar] = useState(false);
   // undefined = cerrada; mientras se cierra sigue mostrando lo último (nuevo o el gasto que se editaba)
@@ -623,19 +695,30 @@ export function ExpenseSheet({ open, onClose, businessId, userId, expense, onSav
   const editando = ultimo.current;
   useEffect(() => {
     if (!open) return;
-    setMonto(expense ? Number(expense.amount) : 0); setConcepto(expense?.concept ?? ""); setCat(expense?.category ?? "insumos");
+    setMonto(expense ? Number(expense.amount) : 0); setConcepto(expense?.concept ?? ""); setCat(expense?.category ?? (adelantoPara ? "adelanto" : "insumos"));
     setFecha(expense?.spent_on ?? localDate()); setConfirmar(false);
-  }, [open, expense]);
+    setCon(expense?.method === "transferencia" ? "transferencia" : "efectivo"); setPersona(expense?.professional_id ?? adelantoPara ?? null);
+    loadCatalog(businessId).then((c) => setPros(c.professionals));
+  }, [open, expense, adelantoPara, businessId]);
+
+  const adelanto = cat === "adelanto";
+  const quien = pros.find((p) => p.id === persona);
+  const texto = concepto.trim() || (adelanto && quien ? `Adelanto a ${quien.name}` : "");
+  // lo que ya entró en una liquidación de sueldo no se toca: cambiaría un pago que ya se hizo
+  const fijo = !!editando?.payout_id;
 
   async function guardar() {
     setSaving("guardar");
-    const fila = { amount: monto, concept: concepto.trim(), category: cat, spent_on: fecha };
+    const fila: Record<string, unknown> = { amount: monto, concept: texto, category: cat, spent_on: fecha };
+    // columnas de la migración 0004: solo viajan cuando hacen falta
+    if (adelanto || editando?.professional_id) fila.professional_id = adelanto ? persona : null;
+    if (con !== "efectivo" || editando?.method) fila.method = con;
     const { error } = editando
       ? await supabase.from("expenses").update(fila).eq("id", editando.id)
       : await supabase.from("expenses").insert({ ...fila, business_id: businessId, created_by: userId ?? null });
     setSaving(null);
     if (error) return toast.error(errorMsg(error));
-    toast.success(editando ? "Gasto actualizado" : `Anotaste un gasto de ${money(monto)}`);
+    toast.success(editando ? "Gasto actualizado" : adelanto ? `Adelanto de ${money(monto)} a ${quien?.name ?? "tu equipo"}` : `Anotaste un gasto de ${money(monto)}`);
     onSaved(); onClose();
   }
   async function borrar() {
@@ -647,9 +730,10 @@ export function ExpenseSheet({ open, onClose, businessId, userId, expense, onSav
     toast.success("Gasto borrado"); onSaved(); onClose();
   }
 
+  const listo = monto > 0 && texto.length >= 2 && !!fecha && (!adelanto || !!persona);
   return (
-    <Sheet open={open} onClose={onClose} title={editando ? "Editar gasto" : "Nuevo gasto"}
-      footer={confirmar ? (
+    <Sheet open={open} onClose={onClose} title={editando ? (fijo ? "Gasto" : "Editar gasto") : adelanto ? "Nuevo adelanto" : "Nuevo gasto"}
+      footer={fijo ? undefined : confirmar ? (
         <div className="space-y-3">
           <p className="text-center font-medium">¿Borrás este gasto?</p>
           <div className="grid grid-cols-2 gap-2">
@@ -659,27 +743,62 @@ export function ExpenseSheet({ open, onClose, businessId, userId, expense, onSav
         </div>
       ) : (
         <>
-          <Button size="lg" className="w-full" loading={saving === "guardar"} disabled={monto <= 0 || concepto.trim().length < 2 || !fecha} onClick={guardar}>
-            {editando ? "Guardar cambios" : <>Anotar gasto <span className="num opacity-60 font-medium">· {money(monto)}</span></>}
+          <Button size="lg" className="w-full" loading={saving === "guardar"} disabled={!listo} onClick={guardar}>
+            {editando ? "Guardar cambios" : <>{adelanto ? "Anotar adelanto" : "Anotar gasto"} <span className="num opacity-60 font-medium">· {money(monto)}</span></>}
           </Button>
           {editando && <Button variant="fantasma" className="w-full text-mal" onClick={() => setConfirmar(true)}><Trash2 className="size-4" /> Borrar gasto</Button>}
         </>
       )}>
-      <div className="space-y-5">
-        <label className="block text-center py-3">
-          <span className="eyebrow block mb-1">Monto</span>
-          <MoneyInput value={monto} onChange={setMonto} autoComplete="off"
-            className="!h-[68px] !text-[44px] font-semibold tracking-[-0.04em] text-center !bg-transparent !border-0 !shadow-none !px-0 caret-acento" />
-        </label>
-        <Field label="¿En qué gastaste?"><Input value={concepto} onChange={(ev) => setConcepto(ev.target.value)} placeholder="Tintura, cinta para el cuello, alquiler…" maxLength={80} /></Field>
-        <div>
-          <Label>Categoría</Label>
-          <div className="flex flex-wrap gap-2" role="radiogroup" aria-label="Categoría">
-            {CATEGORIAS.map((c) => <Chip key={c.id} active={cat === c.id} onClick={() => setCat(c.id)}>{c.label}</Chip>)}
+      {fijo && editando ? (
+        <div className="space-y-4">
+          <div className="bg-tarjeta border border-linea rounded-[var(--radius-card)] p-5">
+            <p className="text-[13px] text-tinta-3">{categoria(editando.category).label}{quien ? ` · ${quien.name}` : ""}</p>
+            <p className="num text-[40px] font-semibold tracking-[-0.04em] leading-none mt-2">{money(editando.amount)}</p>
+            <p className="font-medium mt-3">{editando.concept}</p>
+          </div>
+          <Aviso>Este gasto ya entró en una liquidación de sueldo, así que no se puede cambiar. Lo ves en Sueldos → Historial.</Aviso>
+        </div>
+      ) : (
+        <div className="space-y-5">
+          <label className="block text-center py-3">
+            <span className="eyebrow block mb-1">Monto</span>
+            <MoneyInput value={monto} onChange={setMonto} autoComplete="off"
+              className="!h-[68px] !text-[44px] font-semibold tracking-[-0.04em] text-center !bg-transparent !border-0 !shadow-none !px-0 caret-acento" />
+          </label>
+          <div>
+            <Label>Categoría</Label>
+            <div className="flex flex-wrap gap-2" role="radiogroup" aria-label="Categoría">
+              {CATEGORIAS.map((c) => <Chip key={c.id} active={cat === c.id} onClick={() => setCat(c.id)}>{c.label}</Chip>)}
+            </div>
+          </div>
+          {adelanto && (
+            <div className="animate-aparece">
+              <Label>¿A quién?</Label>
+              <div className="flex flex-wrap gap-2" role="radiogroup" aria-label="A quién le das el adelanto">
+                {pros.filter((p) => p.active || p.id === persona).map((p) => <Chip key={p.id} active={persona === p.id} onClick={() => setPersona(p.id)}>{p.name}</Chip>)}
+              </div>
+              <p className="text-[13px] text-tinta-3 mt-2.5">Se le descuenta solo cuando le liquidás el sueldo.</p>
+            </div>
+          )}
+          <Field label={adelanto ? "Nota (opcional)" : "¿En qué gastaste?"}>
+            <Input value={concepto} onChange={(ev) => setConcepto(ev.target.value)} placeholder={adelanto ? (quien ? `Adelanto a ${quien.name}` : "Vale de la semana") : "Tintura, cinta para el cuello, alquiler…"} maxLength={80} />
+          </Field>
+          <div className="grid grid-cols-2 gap-3">
+            <Field label="Fecha"><Input type="date" value={fecha} max={hoy} onChange={(ev) => setFecha(ev.target.value)} /></Field>
+            <div>
+              <span className="block text-[13px] font-medium text-tinta-2 mb-1.5">Pagaste con</span>
+              <div role="radiogroup" aria-label="Pagaste con" className="flex h-[52px] p-1 rounded-[14px] bg-hueso-2">
+                {(["efectivo", "transferencia"] as const).map((m) => (
+                  <button key={m} type="button" role="radio" aria-checked={con === m} onClick={() => setCon(m)}
+                    className={cx("flex-1 min-w-0 rounded-[10px] text-[14px] font-medium transition-[background-color,color,box-shadow] duration-200", con === m ? "bg-tarjeta text-tinta shadow-[0_1px_3px_rgba(18,18,18,0.12)]" : "text-tinta-3 hover:text-tinta")}>
+                    {m === "efectivo" ? "Efectivo" : "Transf."}
+                  </button>
+                ))}
+              </div>
+            </div>
           </div>
         </div>
-        <Field label="Fecha"><Input type="date" value={fecha} max={hoy} onChange={(ev) => setFecha(ev.target.value)} /></Field>
-      </div>
+      )}
     </Sheet>
   );
 }

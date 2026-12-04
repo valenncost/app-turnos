@@ -218,7 +218,7 @@ export default function Onboarding() {
                 <button key={d.n} type="button" aria-pressed={on} aria-label={d.t}
                   onClick={() => setDias(on ? dias.filter((x) => x !== d.n) : [...dias, d.n])}
                   className={cx("h-12 rounded-2xl font-semibold border transition-[background-color,border-color,color,transform] duration-150 active:scale-90",
-                    on ? "bg-tinta text-white border-tinta" : "bg-white border-linea text-tinta-3 hover:border-gris")}>
+                    on ? "bg-tinta text-sobre border-tinta" : "bg-white border-linea text-tinta-3 hover:border-gris")}>
                   {d.l}
                 </button>
               );

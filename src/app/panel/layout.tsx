@@ -2,7 +2,7 @@
 import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { Home, CalendarDays, Wallet, Users, Settings, ArrowUpRight, Store, Search, UserRound, X } from "lucide-react";
+import { Home, CalendarDays, Wallet, Users, Settings, ArrowUpRight, Store, Search, UserRound, X, Package, HandCoins, ChartColumn, LayoutGrid } from "lucide-react";
 import { toast } from "sonner";
 import { supabase } from "@/lib/supabase";
 import { BusinessProvider, ROL, useBusiness } from "@/lib/useBusiness";
@@ -12,17 +12,26 @@ import { rubroIcon } from "@/lib/rubros";
 import { APP_NAME } from "@/lib/brand";
 import { Avatar, Icon3D, Img, Skeleton, SkeletonRows, StatusPill, cx } from "@/components/ui";
 
-// En el celu la barra de abajo tiene 5: "Mi sitio" se abre desde Inicio y Ajustes.
-const TABS = [
+// Escritorio: barra lateral con todo. Celu: 4 pantallas + "Más" (el resto se abre desde ahí).
+const BASE = [
   { href: "/panel/", label: "Inicio", icon: Home },
   { href: "/panel/agenda/", label: "Agenda", icon: CalendarDays },
   { href: "/panel/cobros/", label: "Caja", icon: Wallet },
   { href: "/panel/clientes/", label: "Clientes", icon: Users },
-  { href: "/panel/sitio/", label: "Mi sitio", icon: Store, soloEscritorio: true, soloGestor: true },
+];
+const MAS = { href: "/panel/mas/", label: "Más", icon: LayoutGrid };
+const TABS = [
+  ...BASE,
+  { href: "/panel/productos/", label: "Productos", icon: Package },
+  { href: "/panel/sueldos/", label: "Sueldos", icon: HandCoins },
+  { href: "/panel/reportes/", label: "Reportes", icon: ChartColumn },
+  { href: "/panel/sitio/", label: "Mi sitio", icon: Store },
   { href: "/panel/ajustes/", label: "Ajustes", icon: Settings },
 ];
-// El profesional no tiene Ajustes ni Mi sitio: en ese lugar ve su cuenta.
-const TABS_PRO = [...TABS.filter((t) => !t.soloGestor).slice(0, 4), { href: "/panel/ajustes/", label: "Mi cuenta", icon: UserRound }];
+// El profesional no tiene caja total, reportes, Ajustes ni Mi sitio: ve lo suyo.
+const TABS_PRO = [...BASE, { href: "/panel/sueldos/", label: "Comisiones", icon: HandCoins }, { href: "/panel/cuenta/", label: "Mi cuenta", icon: UserRound }];
+// Lo que en el celu vive adentro de "Más"
+const EN_MAS = ["/panel/mas/", "/panel/productos/", "/panel/sueldos/", "/panel/reportes/", "/panel/analiticas/", "/panel/fidelizacion/", "/panel/sitio/", "/panel/ajustes/", "/panel/cuenta/"];
 const VIVO_TURNOS = ["appointments"] as const;
 
 function Cargando() {
@@ -130,24 +139,25 @@ function Shell({ children }: { children: React.ReactNode }) {
 
   if (loading || !business) return <Cargando />;
   const en = (href: string) => (href === "/panel/" ? path === "/panel/" || path === "/panel" : path.startsWith(href.slice(0, -1)));
-  const active = (href: string, celu = false) => en(href) || (celu && href === "/panel/ajustes/" && en("/panel/sitio/"));
+  const active = (href: string) => en(href) || (href === "/panel/reportes/" && en("/panel/analiticas/"));
+  const activeCelu = (href: string) => (href === MAS.href ? EN_MAS.some(en) : en(href));
   return (
     <div className="min-h-dvh lg:flex">
       <aside className="hidden lg:flex w-[92px] shrink-0 flex-col items-center py-4 border-r border-linea sticky top-0 h-dvh">
-        <Link href="/panel/" aria-label={`${APP_NAME}: inicio`} className="size-11 mb-4 rounded-[14px] bg-tinta text-white grid place-items-center text-[19px] font-semibold tracking-[-0.04em]">
+        <Link href="/panel/" aria-label={`${APP_NAME}: inicio`} className="size-11 mb-3 shrink-0 rounded-[14px] bg-tinta text-sobre grid place-items-center text-[19px] font-semibold tracking-[-0.04em]">
           {APP_NAME[0]}<span className="text-acento">.</span>
         </Link>
-        <nav className="flex flex-col gap-1 w-full px-2" aria-label="Secciones">
+        <nav className="flex flex-col gap-0.5 w-full px-2 min-h-0 overflow-y-auto sin-scrollbar" aria-label="Secciones">
           {tabs.map(({ href, label, icon: I }) => (
             <Link key={href} href={href} aria-current={active(href) ? "page" : undefined}
-              className={cx("flex flex-col items-center justify-center gap-1 h-[62px] rounded-[14px] text-[11px] transition-colors duration-150",
-                active(href) ? "bg-tinta text-white font-semibold" : "text-tinta-2 font-medium hover:bg-hueso-2")}>
+              className={cx("flex flex-col items-center justify-center gap-1 h-[56px] shrink-0 rounded-[14px] text-[11px] transition-colors duration-150",
+                active(href) ? "bg-tinta text-sobre font-semibold" : "text-tinta-2 font-medium hover:bg-hueso-2")}>
               <I className={cx("size-[20px]", active(href) && "text-acento")} strokeWidth={active(href) ? 2.3 : 1.9} /> {label}
             </Link>
           ))}
         </nav>
         <a href={`/r/${business.slug}`} target="_blank" rel="noreferrer" title="Ver mi web de reservas"
-          className="mt-auto flex flex-col items-center justify-center gap-1 w-[76px] h-[62px] rounded-[14px] text-[11px] font-medium text-tinta-2 hover:bg-hueso-2 transition-colors">
+          className="mt-auto shrink-0 flex flex-col items-center justify-center gap-1 w-[76px] h-[56px] rounded-[14px] text-[11px] font-medium text-tinta-2 hover:bg-hueso-2 transition-colors">
           <ArrowUpRight className="size-[20px]" strokeWidth={1.9} /> Ver web
         </a>
       </aside>
@@ -155,28 +165,28 @@ function Shell({ children }: { children: React.ReactNode }) {
         <div className="mx-auto w-full max-w-[1200px]">
           <div className="hidden lg:flex items-center justify-between gap-6 mb-7">
             <Buscador businessId={business.id} gestor={gestor} />
-            <div className="flex items-center gap-3 min-w-0">
+            <Link href="/panel/cuenta/" title="Mi cuenta" className="flex items-center gap-3 min-w-0 rounded-[14px] pl-3 pr-1 py-1 -my-1 transition-colors hover:bg-hueso-2">
               <span className="text-right min-w-0">
                 <span className="block font-semibold tracking-[-0.01em] truncate">{business.name}</span>
                 <span className="block text-[12px] text-tinta-3 truncate">{gestor ? `/r/${business.slug}` : ROL[rol].nombre}</span>
               </span>
               {business.logo_url ? <Img src={business.logo_url} className="size-11 rounded-[13px] object-cover border border-linea" />
                 : <span className="size-11 rounded-[13px] bg-tarjeta border border-linea grid place-items-center shrink-0"><Icon3D src={rubroIcon(business.rubro)} size={28} className="!drop-shadow-none" /></span>}
-            </div>
+            </Link>
           </div>
           {children}
         </div>
       </main>
       <nav aria-label="Secciones" className="lg:hidden fixed bottom-3 inset-x-3 z-40 bg-tarjeta/90 backdrop-blur-xl border border-linea rounded-[24px] shadow-flota mb-[env(safe-area-inset-bottom)]">
         <ul className="grid grid-cols-5 h-[68px] px-1">
-          {tabs.filter((t) => !("soloEscritorio" in t && t.soloEscritorio)).map(({ href, label, icon: I }) => (
+          {[...BASE, MAS].map(({ href, label, icon: I }) => (
             <li key={href}>
-              <Link href={href} aria-current={active(href, true) ? "page" : undefined}
+              <Link href={href} aria-current={activeCelu(href) ? "page" : undefined}
                 className={cx("group h-full flex flex-col items-center justify-center gap-1 text-[11px] rounded-[18px] transition-colors",
-                  active(href, true) ? "text-tinta font-semibold" : "text-tinta-3 font-medium")}>
+                  activeCelu(href) ? "text-tinta font-semibold" : "text-tinta-3 font-medium")}>
                 <span className={cx("grid place-items-center w-12 h-8 rounded-[11px] transition-[background-color,transform] duration-200 ease-[var(--ease-salida)] group-active:scale-90",
-                  active(href, true) && "bg-tinta text-white")}>
-                  <I className="size-[20px]" strokeWidth={active(href, true) ? 2.3 : 1.9} />
+                  activeCelu(href) && "bg-tinta text-sobre")}>
+                  <I className="size-[20px]" strokeWidth={activeCelu(href) ? 2.3 : 1.9} />
                 </span>
                 {label}
               </Link>

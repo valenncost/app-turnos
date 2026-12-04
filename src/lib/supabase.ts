@@ -20,6 +20,7 @@ export function errorMsg(e: unknown): string {
   if (m.includes("businesses_slug_key")) return "Ese link ya está usado, probá otro";
   if (m.includes("businesses_slug_check")) return "El link solo puede tener letras, números y guiones (de 3 a 40)";
   if (m.includes("schema cache") || m.includes("does not exist") || m.includes("Bucket not found")) return "Falta actualizar la base de datos. Avisale a soporte";
+  if (m.includes("products_stock_check")) return "No alcanza el stock para esa venta";
   if (m.includes("professionals_user_unico")) return "Esa cuenta ya está vinculada a otra persona del equipo";
   if (m.includes("row-level security") || m.includes("Unauthorized")) return "No tenés permiso para hacer eso";
   if (m.includes("exceeded the maximum allowed size") || m.includes("Payload too large")) return "Esa foto pesa demasiado. Probá con otra";

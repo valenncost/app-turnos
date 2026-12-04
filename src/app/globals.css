@@ -18,6 +18,15 @@
   --color-alerta-suave: #fbeee3;
   --color-mal: #a23b3b;
   --color-mal-suave: #f7e9e9;
+  /* Tintes de avatares */
+  --color-lila: #4b4680;
+  --color-lila-suave: #eceaf7;
+  --color-cielo: #2f5677;
+  --color-cielo-suave: #e5eef6;
+  /* Texto sobre un fondo `tinta` (botón primario, chip elegido): se invierte en modo oscuro */
+  --color-sobre: #ffffff;
+  /* Fondo de la tarjeta oscura: no cambia con el tema */
+  --color-noche: #121212;
   /* Superficie de tarjetas e inputs (los temas de la web pública la cambian) */
   --color-tarjeta: #ffffff;
   /* Color de marca del negocio en su web pública: se pisa con style en el contenedor */
@@ -66,6 +75,12 @@
   }
 }
 
+:root {
+  --toast-fondo: #121212;
+  --toast-texto: #ffffff;
+  --flecha-select: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16' fill='none' stroke='%236b6b66' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m4 6 4 4 4-4'/%3E%3C/svg%3E");
+}
+html.oscuro { --flecha-select: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16' fill='none' stroke='%23a3a39b' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m4 6 4 4 4-4'/%3E%3C/svg%3E"); }
 html { background: var(--color-hueso); }
 body {
   background: var(--color-hueso);
@@ -127,8 +142,42 @@ input[type="date"], input[type="time"] { -webkit-appearance: none; appearance: n
   background:
     radial-gradient(120% 90% at 100% 0%, rgb(255 106 19 / 0.26), transparent 55%),
     radial-gradient(90% 70% at 0% 100%, rgb(255 255 255 / 0.06), transparent 60%),
-    var(--color-tinta);
+    var(--color-noche);
 }
+
+/* ---------- Modo oscuro de la app (solo el panel; lo pone `Tema` en <html>) ---------- */
+html.oscuro {
+  color-scheme: dark;
+  --color-hueso: #0e0e0d;
+  --color-hueso-2: #1f1f1d;
+  --color-tarjeta: #171716;
+  --color-tinta: #f5f5f0;
+  --color-tinta-2: #d4d4cc;
+  --color-tinta-3: #a3a39b;
+  --color-gris: #6b6b66;
+  --color-linea: #2b2b28;
+  --color-acento-suave: #38210f;
+  --color-ok: #6fc79a;
+  --color-ok-suave: #19281f;
+  --color-alerta: #f2a66b;
+  --color-alerta-suave: #33210f;
+  --color-mal: #ef9a9a;
+  --color-mal-suave: #2e1b1b;
+  --color-lila: #bdb8ee;
+  --color-lila-suave: #25233a;
+  --color-cielo: #9fc6e6;
+  --color-cielo-suave: #1a2835;
+  --color-sobre: #121212;
+  --color-noche: #1b1b19;
+  --shadow-card: 0 1px 2px rgb(0 0 0 / 0.4);
+  --shadow-flota: 0 14px 34px -10px rgb(0 0 0 / 0.7), 0 2px 6px rgb(0 0 0 / 0.4);
+  --shadow-hoja: 0 -10px 44px rgb(0 0 0 / 0.6);
+  --toast-fondo: #f5f5f0;
+  --toast-texto: #121212;
+}
+html.oscuro .tarjeta-tinta { box-shadow: inset 0 0 0 1px rgb(255 255 255 / 0.07); }
+/* el selector de fecha y los select nativos, con íconos claros */
+html.oscuro input[type="date"]::-webkit-calendar-picker-indicator { filter: invert(0.85); }
 
 /* Skeleton con brillo */
 @utility skeleton {
@@ -172,6 +221,10 @@ input[type="date"], input[type="time"] { -webkit-appearance: none; appearance: n
   --color-ok-suave: #1b2a22;
   --color-mal: #ef9a9a;
   --color-mal-suave: #2e1c1c;
+  --color-alerta: #f2a66b;
+  --color-alerta-suave: #33210f;
+  --color-sobre: #121212;
+  --color-noche: #1e1e1c;
   --shadow-card: 0 1px 2px rgb(0 0 0 / 0.3);
 }
 .tema-clasico {

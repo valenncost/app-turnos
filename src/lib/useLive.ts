@@ -2,7 +2,7 @@
 import { useEffect, useRef } from "react";
 import { supabase } from "./supabase";
 
-export type TablaViva = "appointments" | "payments" | "clients" | "blocks" | "expenses";
+export type TablaViva = "appointments" | "payments" | "clients" | "blocks" | "expenses" | "products" | "product_sales";
 export type CambioVivo = {
   tabla: TablaViva;
   tipo: "INSERT" | "UPDATE" | "DELETE";

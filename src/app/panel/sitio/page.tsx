@@ -78,7 +78,7 @@ function Subidor({ valor, tipo, forma, texto, onChange }: { valor: Foto | null; 
     setCargando(true);
     try { onChange(await prepararFoto(file, tipo)); } catch (err) { toast.error(errorMsg(err)); } finally { setCargando(false); }
   }
-  const mini = "size-11 grid place-items-center rounded-[12px] bg-tinta/80 text-white backdrop-blur transition-colors hover:bg-tinta";
+  const mini = "size-11 grid place-items-center rounded-[12px] bg-black/70 text-white backdrop-blur transition-colors hover:bg-black";
   return (
     <div className={cx("relative rounded-[18px] overflow-hidden bg-hueso-2", forma)}>
       <input ref={input} type="file" accept="image/*" className="sr-only" tabIndex={-1} onChange={elegir} aria-hidden />
@@ -358,7 +358,7 @@ function MiSitio() {
         {orden.map((p) => (
           <button key={p} type="button" role="tab" aria-selected={parte === p} onClick={() => abrirParte(p)}
             className={cx("shrink-0 h-11 px-3.5 rounded-[var(--radius-boton)] border text-[14px] font-medium inline-flex items-center gap-1.5 transition-colors duration-150",
-              parte === p ? "bg-tinta text-white border-tinta" : "bg-tarjeta border-linea text-tinta hover:border-gris")}>
+              parte === p ? "bg-tinta text-sobre border-tinta" : "bg-tarjeta border-linea text-tinta hover:border-gris")}>
             {PARTES[p].nombre}{p !== "portada" && d.site.hidden.includes(p) && <EyeOff className="size-3.5 opacity-60" />}
           </button>
         ))}
@@ -452,7 +452,7 @@ function MiSitio() {
                 <button key={f.url} type="button" onClick={() => setFotoSel(i)} aria-label={`Foto ${i + 1}: mover o quitar`}
                   className="relative aspect-square rounded-[12px] overflow-hidden bg-hueso-2 transition-transform duration-150 active:scale-95">
                   <Img src={f.url} className="absolute inset-0 size-full object-cover" />
-                  <span className="absolute top-1 left-1 min-w-5 h-5 px-1 rounded-md bg-tinta/75 text-white text-[11px] font-semibold num grid place-items-center">{i + 1}</span>
+                  <span className="absolute top-1 left-1 min-w-5 h-5 px-1 rounded-md bg-black/70 text-white text-[11px] font-semibold num grid place-items-center">{i + 1}</span>
                 </button>
               ))}
               {d.gallery.length < MAX_GALERIA && (
@@ -664,10 +664,10 @@ function MiSitio() {
 
       {/* Guardar en el celu: barra flotante arriba de la navegación, solo si hay cambios */}
       {sucio && !verPrevia && (
-        <div className="md:hidden fixed z-30 inset-x-3 bottom-[calc(92px+env(safe-area-inset-bottom))] h-[60px] pl-4 pr-1.5 rounded-[18px] bg-tinta text-white shadow-flota flex items-center gap-1 animate-sube">
+        <div className="md:hidden fixed z-30 inset-x-3 bottom-[calc(92px+env(safe-area-inset-bottom))] h-[60px] pl-4 pr-1.5 rounded-[18px] bg-tinta text-sobre shadow-flota flex items-center gap-1 animate-sube">
           <p className="flex-1 text-[14px] font-medium">Cambios sin guardar</p>
           <button type="button" onClick={() => { ultima.current.clave = ""; setH((x) => ({ pasado: [...x.pasado, x.d], d: base, futuro: [] })); }}
-            className="h-11 px-3 rounded-[var(--radius-boton)] text-[14px] font-medium text-white/70 hover:text-white">Descartar</button>
+            className="h-11 px-3 rounded-[var(--radius-boton)] text-[14px] font-medium text-sobre/70 hover:text-sobre">Descartar</button>
           <Button variant="acento" loading={guardando === "todo"} onClick={guardar}>Guardar</Button>
         </div>
       )}

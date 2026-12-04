@@ -115,9 +115,29 @@ el número a 44–48 px con tracking -0.04em. Horas en listas: 17 px semibold.
 
 ## Gráficos
 
+Componentes en `components/graficos.tsx` (SVG propio, sin librerías): `Tendencia` (línea por día), `BarrasH` (ranking), `Reparto`
+(barra partida con leyenda), `Aro` (un porcentaje) y `Delta` (cambio contra el período anterior: verde si mejora, rojo si empeora).
+Si se compara con el período anterior, ese va punteado y en `gris`, con leyenda. Las partes de un reparto usan la escala neutra
+(`tinta`, `tinta-3`, `gris`), nunca naranja ni colores de estado, y siempre con su número al lado.
+
 Una sola serie, en `tinta`. Barras finas con punta redondeada de 4 px apoyadas en la base, 2 px entre barras,
 grilla punteada en `linea`, ejes en `tinta-3`. El valor se ve al pasar el mouse o con foco (cada barra tiene su `aria-label`).
 Nada de dos ejes ni colores por barra.
+
+## Modo oscuro
+
+- Solo el panel. `html.oscuro` pisa los tokens en `globals.css`; lo pone `Tema` según Mi cuenta → Apariencia (Automático / Claro / Oscuro,
+  guardado en `localStorage.tema`; sin nada guardado sigue al sistema). La web pública, `/turno` y `/tarjeta` no cambian: usan los temas del negocio.
+- Texto sobre un fondo `tinta`: `text-sobre` (blanco en claro, tinta en oscuro). Nunca `bg-tinta text-white`.
+- Superficies: `bg-tarjeta`, nunca `bg-white` (salvo detrás de un QR). Velos sobre fotos y hojas: `bg-black/50–70`.
+- La tarjeta oscura (`tarjeta-tinta`) usa `--color-noche` y sigue con texto blanco en los dos modos.
+
+## Caja, sueldos y sellos
+
+- Cobro anulado: tachado y apagado, con "Anulado: motivo". No suma en ningún total.
+- Diferencia de caja (`Diferencia`): pastilla verde si cierra justo, alerta si sobra, roja si falta.
+- Tarjeta de sellos (`components/sellos.tsx`): fondo `marca`, sellos redondos (check = puesto, regalo = premio intermedio, trofeo = final).
+- Formularios nuevos: `Stepper` (− / +), `PctInput`, `Select`, `Aviso`, `Volver`.
 
 ## Íconos
 

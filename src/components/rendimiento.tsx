@@ -1,6 +1,6 @@
 "use client";
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { loadAppointments, loadPayments, type Appointment, type Payment } from "@/lib/data";
+import { loadAppointments, loadPayments, vigentes, type Appointment, type Payment } from "@/lib/data";
 import { addDays, dayNum, dayRange, localDate, money, plural, weekdayShort } from "@/lib/format";
 import { useLive } from "@/lib/useLive";
 import { Card, Money, Segmented, Skeleton, cx } from "./ui";
@@ -40,7 +40,7 @@ function Barras({ dias, valores, fmt }: { dias: string[]; valores: number[]; fmt
                   <span className={cx("w-full max-w-[30px] rounded-t-[4px] bg-tinta transition-[height,opacity] duration-500 ease-[var(--ease-salida)]", sel !== null && sel !== i && "opacity-35", v === 0 && "!h-[2px] opacity-25")}
                     style={{ height: `${(v / max) * 100}%` }} />
                   {sel === i && (
-                    <span role="tooltip" className={cx("absolute z-10 bottom-full mb-1.5 px-2.5 py-1.5 rounded-[10px] bg-tinta text-white text-[12px] leading-tight whitespace-nowrap shadow-flota pointer-events-none", borde)}>
+                    <span role="tooltip" className={cx("absolute z-10 bottom-full mb-1.5 px-2.5 py-1.5 rounded-[10px] bg-tinta text-sobre text-[12px] leading-tight whitespace-nowrap shadow-flota pointer-events-none", borde)}>
                       <span className="block opacity-70 capitalize">{d === hoy ? "Hoy" : `${weekdayShort(d)} ${dayNum(d)}`}</span>
                       <span className="block num font-semibold text-[13px]">{fmt(v)}</span>
                     </span>
@@ -72,7 +72,7 @@ export function Rendimiento({ businessId }: { businessId: string }) {
   const load = useCallback(async () => {
     const from = dayRange(dias[0]).from, to = dayRange(hoy).to;
     const [pagos, turnos] = await Promise.all([loadPayments(businessId, from, to), loadAppointments(businessId, from, to)]);
-    setDatos({ pagos, turnos });
+    setDatos({ pagos: vigentes(pagos), turnos });
   }, [businessId, dias, hoy]);
   useEffect(() => { load(); }, [load]);
   useLive(businessId, VIVO, load);

@@ -3,15 +3,15 @@ import { useCallback, useEffect, useState } from "react";
 import { Minus, Plus } from "lucide-react";
 import { useBusiness } from "@/lib/useBusiness";
 import { useLive } from "@/lib/useLive";
-import { loadExpenses, loadPayments, loadPorCobrar, type Appointment, type Expense, type Payment } from "@/lib/data";
+import { loadExpenses, loadPayments, loadPorCobrar, vigentes, type Appointment, type Expense, type Payment } from "@/lib/data";
 import { addDays, dayRange, localDate, money, timeOf, dayShort, dayLong, plural, toISO } from "@/lib/format";
 import { ICONO } from "@/lib/rubros";
-import { Avatar, Button, Card, Empty, Icon3D, Money, PageHeader, Segmented, SkeletonRows } from "@/components/ui";
+import { Avatar, Button, Card, Empty, Icon3D, Money, PageHeader, Segmented, SkeletonRows, cx } from "@/components/ui";
 import { CobrarSheet, ExpenseSheet, categoria } from "@/components/sheets";
+import { CierreDeHoy, CierreSheet, CierresSheet, CobroSheet, METODO } from "@/components/caja";
 
 type Rango = "hoy" | "semana" | "treinta" | "mes";
 const RANGO: Record<Rango, string> = { hoy: "hoy", semana: "en 7 días", treinta: "en 30 días", mes: "este mes" };
-const METODO: Record<string, string> = { efectivo: "Efectivo", transferencia: "Transferencia", mixto: "Mixto" };
 const VIVO = ["payments", "expenses", "appointments"] as const;
 
 export default function Caja() {
@@ -27,6 +27,10 @@ export default function Caja() {
   const [cobrar, setCobrar] = useState<Appointment | null>(null);
   const [suelto, setSuelto] = useState(false);
   const [gasto, setGasto] = useState<Expense | null | undefined>(undefined); // undefined = cerrado, null = nuevo
+  const [verPago, setVerPago] = useState<Payment | null>(null);
+  const [cierre, setCierre] = useState<string | null>(null); // día que se está cerrando o mirando
+  const [cierres, setCierres] = useState(false);
+  const [version, setVersion] = useState(0);
 
   const load = useCallback(async () => {
     const desde = rango === "hoy" ? hoy : rango === "semana" ? addDays(hoy, -6) : rango === "treinta" ? addDays(hoy, -29) : `${hoy.slice(0, 8)}01`;
@@ -38,7 +42,8 @@ export default function Caja() {
   useEffect(() => { load(); }, [load]);
   useLive(b.id, VIVO, load);
 
-  const lista = pagos ?? [];
+  const todos = pagos ?? [];
+  const lista = vigentes(todos);
   const total = lista.reduce((s, p) => s + Number(p.amount), 0);
   const efectivo = lista.reduce((s, p) => s + Number(p.cash_amount), 0);
   const transf = lista.reduce((s, p) => s + Number(p.transfer_amount), 0);
@@ -73,6 +78,8 @@ export default function Caja() {
           </div>
         </dl>
       </section>
+
+      {gestor && rango === "hoy" && <CierreDeHoy dia={hoy} version={version} onCerrar={() => setCierre(hoy)} onHistorial={() => setCierres(true)} />}
 
       {gestor && (
         <Segmented label="Qué ver" value={ver} onChange={setVer}
@@ -122,26 +129,32 @@ export default function Caja() {
 
           <section>
             <h2 className="subtitulo mb-3">Cobros</h2>
-            {pagos === null ? <SkeletonRows n={3} avatar /> : lista.length === 0 ? (
+            {pagos === null ? <SkeletonRows n={3} avatar /> : todos.length === 0 ? (
               <Card>
                 <Empty img={ICONO.recibo} title={rango === "hoy" ? "Hoy todavía no cobraste nada" : "No hay cobros en este período"} text="Cuando cobres un turno o registres un cobro suelto, aparece acá." />
               </Card>
             ) : (
-              <Card className="divide-y divide-linea animate-aparece">
-                {lista.map((p) => (
-                  <div key={p.id} className="flex items-center gap-3 px-4 min-h-[72px] py-3">
-                    {p.clients?.name ? <Avatar name={p.clients.name} size={40} />
-                      : <span className="size-10 rounded-full bg-hueso grid place-items-center shrink-0"><Icon3D src={ICONO.billete} size={24} className="!drop-shadow-none" /></span>}
-                    <span className="flex-1 min-w-0">
-                      <span className="block font-medium truncate">{p.clients?.name ?? p.concept ?? "Cobro"}</span>
-                      <span className="block text-[13px] text-tinta-3 truncate">{p.clients?.name && p.concept ? `${p.concept} · ` : ""}{METODO[p.method] ?? p.method}</span>
-                    </span>
-                    <span className="text-right shrink-0">
-                      <span className="num block font-semibold text-[16px] tracking-[-0.02em] text-ok">+{money(p.amount)}</span>
-                      <span className="num block text-[12px] text-tinta-3">{rango === "hoy" ? timeOf(p.created_at) : `${dayShort(p.created_at)} · ${timeOf(p.created_at)}`}</span>
-                    </span>
-                  </div>
-                ))}
+              <Card className="divide-y divide-linea animate-aparece overflow-hidden">
+                {todos.map((p) => {
+                  const anulado = !!p.voided_at;
+                  return (
+                    <button key={p.id} type="button" onClick={() => setVerPago(p)} aria-label={`${p.clients?.name ?? p.concept ?? "Cobro"}, ${money(p.amount)}${anulado ? ", anulado" : ""}: ver`}
+                      className="w-full flex items-center gap-3 px-4 min-h-[72px] py-3 text-left transition-colors duration-150 hover:bg-hueso/60 active:bg-hueso">
+                      <span className={cx("shrink-0", anulado && "opacity-40")}>
+                        {p.clients?.name ? <Avatar name={p.clients.name} size={40} />
+                          : <span className="size-10 rounded-full bg-hueso grid place-items-center"><Icon3D src={ICONO.billete} size={24} className="!drop-shadow-none" /></span>}
+                      </span>
+                      <span className="flex-1 min-w-0">
+                        <span className={cx("block font-medium truncate", anulado && "text-tinta-3 line-through")}>{p.clients?.name ?? p.concept ?? "Cobro"}</span>
+                        <span className="block text-[13px] text-tinta-3 truncate">{anulado ? `Anulado: ${p.void_reason ?? "sin motivo"}` : `${p.clients?.name && p.concept ? `${p.concept} · ` : ""}${METODO[p.method] ?? p.method}`}</span>
+                      </span>
+                      <span className="text-right shrink-0">
+                        <span className={cx("num block font-semibold text-[16px] tracking-[-0.02em]", anulado ? "text-tinta-3 line-through" : "text-ok")}>{anulado ? "" : "+"}{money(p.amount)}</span>
+                        <span className="num block text-[12px] text-tinta-3">{rango === "hoy" ? timeOf(p.created_at) : `${dayShort(p.created_at)} · ${timeOf(p.created_at)}`}</span>
+                      </span>
+                    </button>
+                  );
+                })}
               </Card>
             )}
           </section>
@@ -171,7 +184,7 @@ export default function Caja() {
                       <span className="size-10 rounded-[12px] bg-hueso grid place-items-center shrink-0"><Icon3D src={c.icon} size={26} className="!drop-shadow-none" /></span>
                       <span className="flex-1 min-w-0">
                         <span className="block font-medium truncate">{g.concept}</span>
-                        <span className="block text-[13px] text-tinta-3 truncate">{c.label}</span>
+                        <span className="block text-[13px] text-tinta-3 truncate">{c.label}{g.method === "transferencia" ? " · por transferencia" : ""}{g.payout_id ? " · liquidado" : ""}</span>
                       </span>
                       <span className="num font-semibold text-[16px] tracking-[-0.02em] shrink-0">−{money(g.amount)}</span>
                     </button>
@@ -186,6 +199,9 @@ export default function Caja() {
 
       <CobrarSheet open={!!cobrar} onClose={() => setCobrar(null)} businessId={b.id} appointment={cobrar} suggested={Number(cobrar?.price ?? 0)} title="Cobrar turno" onSaved={load} />
       <CobrarSheet open={suelto} onClose={() => setSuelto(false)} businessId={b.id} suggested={0} title="Cobro suelto" onSaved={load} />
+      <CobroSheet pago={verPago} onClose={() => setVerPago(null)} puedeAnular={gestor} onSaved={load} />
+      {gestor && <CierreSheet open={!!cierre} onClose={() => setCierre(null)} dia={cierre ?? hoy} onSaved={() => setVersion((n) => n + 1)} />}
+      {gestor && <CierresSheet open={cierres} onClose={() => setCierres(false)} onAbrir={(d) => { setCierres(false); setCierre(d); }} />}
       <ExpenseSheet open={gasto !== undefined} onClose={() => setGasto(undefined)} businessId={b.id} userId={user?.id} expense={gasto} onSaved={load} />
     </div>
   );

@@ -10,6 +10,8 @@ import { normalizarSitio, porCategoria, serviciosDelSitio, type Preseleccion, ty
 import { bajarIcs, googleCalendar, type Evento } from "@/lib/agenda";
 import { Avatar, Empty, Field, Icon3D, IconButton, Img, Input, Sheet, Skeleton, StatusPill, WhatsAppButton, btnBase, btnSize, cx } from "./ui";
 import { LogoMini } from "./sitio-publico";
+import { TarjetaEnTurno } from "./sellos";
+import type { TarjetaMini } from "@/lib/data";
 
 type Slot = { starts_at: string; professional_id: string };
 const marca = "bg-marca text-marca-texto hover:brightness-110";
@@ -30,7 +32,7 @@ export function Reserva({ data, pre, vista, onClose }: { data: Publico; pre: Pre
   const [sending, setSending] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [deuda, setDeuda] = useState(false);
-  const [done, setDone] = useState<{ token: string; status: string } | null>(null);
+  const [done, setDone] = useState<{ token: string; status: string; card?: TarjetaMini | null } | null>(null);
   const panel = useRef<HTMLDivElement>(null);
   const cuerpo = useRef<HTMLDivElement>(null);
   const cerrar = useRef(onClose);
@@ -88,7 +90,7 @@ export function Reserva({ data, pre, vista, onClose }: { data: Publico; pre: Pre
       return;
     }
     try { localStorage.setItem("cliente", JSON.stringify({ name: form.name, phone: form.phone, email: form.email })); } catch {}
-    const res = r as { token: string; status: string };
+    const res = r as { token: string; status: string; card?: TarjetaMini | null };
     try {
       const mis = JSON.parse(localStorage.getItem("mis_turnos") ?? "[]");
       localStorage.setItem("mis_turnos", JSON.stringify([res.token, ...mis].slice(0, 20)));
@@ -142,6 +144,7 @@ export function Reserva({ data, pre, vista, onClose }: { data: Publico; pre: Pre
                 titulo: `${svc.name} en ${b.name}`, inicio: slot.starts_at, fin: new Date(new Date(slot.starts_at).getTime() + svc.duration_min * 60000).toISOString(),
                 lugar: b.address, detalle: `${pro && varios ? `Con ${pro.name}. ` : ""}Para cambiarlo o cancelarlo: ${typeof window !== "undefined" ? window.location.origin : ""}/turno/${done.token}`, uid: done.token,
               }} />
+              {done.card && <TarjetaEnTurno card={done.card} negocio={b.name} color={b.brand_color} conQR />}
               <div className="space-y-2">
                 <Link href={`/turno/${done.token}`} className={cx(btnBase, btnSize.lg, marca, "w-full")}>Ver, cambiar o cancelar mi turno</Link>
                 <button type="button" onClick={onClose} className={cx(btnBase, btnSize.md, "w-full text-tinta-2 hover:bg-hueso-2")}>Listo</button>

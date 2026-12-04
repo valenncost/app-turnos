@@ -27,7 +27,7 @@ export function SeccionServicios({ businessId, services, onChange }: { businessI
         <div role="radiogroup" aria-label="Categoría" className="flex gap-1.5 overflow-x-auto sin-scrollbar -mx-5 px-5 mb-3">
           {[null, ...grupos.map((g) => g.cat ?? SIN)].map((c) => (
             <Chip key={c ?? "todos"} active={filtro === c} onClick={() => setFiltro(c)} className="shrink-0">
-              {c ?? "Todos"}<span className={cx("num ml-1.5 text-[12px]", filtro === c ? "text-white/60" : "text-tinta-3")}>{c ? grupos.find((g) => (g.cat ?? SIN) === c)!.items.length : services.length}</span>
+              {c ?? "Todos"}<span className={cx("num ml-1.5 text-[12px]", filtro === c ? "text-sobre/60" : "text-tinta-3")}>{c ? grupos.find((g) => (g.cat ?? SIN) === c)!.items.length : services.length}</span>
             </Chip>
           ))}
         </div>
