@@ -24,6 +24,12 @@ export function Icon3D({ src, size = 56, className, alt = "" }: { src: string; s
   );
 }
 
+/** Foto subida por el negocio (export estático: sin next/image) */
+export function Img({ alt = "", className, ...p }: React.ImgHTMLAttributes<HTMLImageElement>) {
+  // eslint-disable-next-line @next/next/no-img-element
+  return <img alt={alt} draggable={false} decoding="async" {...p} className={cx("select-none", className)} />;
+}
+
 /* ---------- Botón ---------- */
 type BtnProps = React.ButtonHTMLAttributes<HTMLButtonElement> & {
   variant?: "primario" | "acento" | "secundario" | "fantasma" | "peligro";
@@ -31,12 +37,12 @@ type BtnProps = React.ButtonHTMLAttributes<HTMLButtonElement> & {
   loading?: boolean;
 };
 export const btnBase =
-  "relative inline-flex items-center justify-center gap-2 rounded-full font-semibold tracking-[-0.01em] select-none whitespace-nowrap transition-[transform,background-color,border-color,opacity] duration-150 active:scale-[0.97] disabled:opacity-40 disabled:active:scale-100";
+  "relative inline-flex items-center justify-center gap-2 rounded-[var(--radius-boton)] font-semibold tracking-[-0.01em] select-none whitespace-nowrap transition-[transform,background-color,border-color,opacity] duration-150 active:scale-[0.97] disabled:opacity-40 disabled:active:scale-100";
 export const btnSize = { lg: "h-14 px-7 text-[16px]", md: "h-12 px-5 text-[15px]", sm: "h-11 px-4 text-[14px]" };
 export const btnVariant = {
   primario: "bg-tinta text-white hover:bg-tinta-2",
   acento: "bg-acento text-tinta hover:brightness-105",
-  secundario: "bg-white text-tinta border border-linea shadow-card hover:border-gris",
+  secundario: "bg-tarjeta text-tinta border border-linea shadow-card hover:border-gris",
   fantasma: "text-tinta-2 hover:bg-hueso-2",
   peligro: "bg-mal-suave text-mal hover:brightness-[0.97]",
 };
@@ -50,11 +56,33 @@ export function Button({ variant = "primario", size = "md", loading, className, 
   );
 }
 
-/** Botón redondo solo con ícono (44px mínimo) */
+/* ---------- WhatsApp: siempre verde y con su logo ---------- */
+export function WhatsAppIcon({ className }: { className?: string }) {
+  return (
+    <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden className={cx("size-[18px] shrink-0", className)}>
+      <path d="M17.472 14.382c-.297-.149-1.758-.867-2.03-.967-.273-.099-.471-.148-.67.15-.197.297-.767.966-.94 1.164-.173.199-.347.223-.644.075-.297-.15-1.255-.463-2.39-1.475-.883-.788-1.48-1.761-1.653-2.059-.173-.297-.018-.458.13-.606.134-.133.298-.347.446-.52.149-.174.198-.298.298-.497.099-.198.05-.371-.025-.52-.075-.149-.669-1.612-.916-2.207-.242-.579-.487-.5-.669-.51-.173-.008-.371-.01-.57-.01-.198 0-.52.074-.792.372-.272.297-1.04 1.016-1.04 2.479 0 1.462 1.065 2.875 1.213 3.074.149.198 2.096 3.2 5.077 4.487.709.306 1.262.489 1.694.625.712.227 1.36.195 1.871.118.571-.085 1.758-.719 2.006-1.413.248-.694.248-1.289.173-1.413-.074-.124-.272-.198-.57-.347m-5.421 7.403h-.004a9.87 9.87 0 01-5.031-1.378l-.361-.214-3.741.982.998-3.648-.235-.374a9.86 9.86 0 01-1.51-5.26c.001-5.45 4.436-9.884 9.888-9.884 2.64 0 5.122 1.03 6.988 2.898a9.825 9.825 0 012.893 6.994c-.003 5.45-4.437 9.884-9.885 9.884m8.413-18.297A11.815 11.815 0 0012.05 0C5.495 0 .16 5.335.157 11.892c0 2.096.547 4.142 1.588 5.945L.057 24l6.305-1.654a11.882 11.882 0 005.683 1.448h.005c6.554 0 11.89-5.335 11.893-11.893a11.821 11.821 0 00-3.48-8.413Z" />
+    </svg>
+  );
+}
+
+/** Link a un chat de WhatsApp. `soloIcono` lo deja cuadrado, con el texto solo para lectores de pantalla. */
+export function WhatsAppButton({ href, children = "Escribirle por WhatsApp", size = "md", soloIcono, className }: {
+  href: string; children?: React.ReactNode; size?: "sm" | "md" | "lg"; soloIcono?: boolean; className?: string;
+}) {
+  return (
+    <a href={href} target="_blank" rel="noreferrer" aria-label={soloIcono && typeof children === "string" ? children : undefined} title={soloIcono && typeof children === "string" ? children : undefined}
+      className={cx(btnBase, btnSize[size], "bg-whatsapp text-white hover:bg-whatsapp-2", soloIcono && "!px-0 aspect-square shrink-0", className)}>
+      <WhatsAppIcon className={size === "lg" || soloIcono ? "size-5" : undefined} />
+      {!soloIcono && children}
+    </a>
+  );
+}
+
+/** Botón cuadrado solo con ícono (44px mínimo) */
 export function IconButton({ label, className, children, ...p }: React.ButtonHTMLAttributes<HTMLButtonElement> & { label: string }) {
   return (
     <button type="button" {...p} aria-label={label} title={label}
-      className={cx("size-11 shrink-0 grid place-items-center rounded-full text-tinta-2 transition-[transform,background-color,color] duration-150 hover:bg-hueso-2 hover:text-tinta active:scale-90", className)}>
+      className={cx("size-11 shrink-0 grid place-items-center rounded-[var(--radius-boton)] text-tinta-2 transition-[transform,background-color,color] duration-150 hover:bg-hueso-2 hover:text-tinta active:scale-90", className)}>
       {children}
     </button>
   );
@@ -73,10 +101,14 @@ export function Field({ label, hint, error, children }: { label: string; hint?: 
 }
 
 export const inputCls =
-  "w-full h-[52px] rounded-[var(--radius-control)] bg-white border border-linea px-4 text-tinta outline-none transition-[border-color,box-shadow] duration-150 hover:border-gris focus:border-tinta focus:shadow-[0_0_0_3px_rgba(18,18,18,0.08)] disabled:bg-hueso disabled:text-tinta-3";
+  "w-full h-[52px] rounded-[var(--radius-control)] bg-tarjeta border border-linea px-4 text-tinta outline-none transition-[border-color,box-shadow] duration-150 hover:border-gris focus:border-tinta focus:shadow-[0_0_0_3px_rgba(18,18,18,0.08)] disabled:bg-hueso disabled:text-tinta-3";
 
 export function Input(p: React.InputHTMLAttributes<HTMLInputElement>) {
   return <input {...p} className={cx(inputCls, p.className)} />;
+}
+
+export function Textarea(p: React.TextareaHTMLAttributes<HTMLTextAreaElement>) {
+  return <textarea rows={3} {...p} className={cx(inputCls, "!h-auto py-3 leading-snug resize-none", p.className)} />;
 }
 
 /** Campo de plata: muestra $ 12.000 y devuelve el número */
@@ -103,7 +135,20 @@ export function Toggle({ on, onChange, label, hint }: { on: boolean; onChange: (
 
 /* ---------- Superficies ---------- */
 export function Card({ className, children, style }: { className?: string; children: React.ReactNode; style?: React.CSSProperties }) {
-  return <div style={style} className={cx("bg-white rounded-[var(--radius-card)] border border-linea shadow-card", className)}>{children}</div>;
+  return <div style={style} className={cx("bg-tarjeta rounded-[var(--radius-card)] border border-linea shadow-card", className)}>{children}</div>;
+}
+
+/** Encabezado de sección con ícono 3D en baldosa (Ajustes, Mi sitio) */
+export function Seccion({ icon, title, text, children, id }: { icon: string; title: string; text?: string; children: React.ReactNode; id?: string }) {
+  return (
+    <section id={id} className="scroll-mt-6">
+      <div className="flex items-center gap-3 mb-3">
+        <span className="size-11 rounded-[14px] bg-tarjeta border border-linea shadow-card grid place-items-center shrink-0"><Icon3D src={icon} size={28} className="!drop-shadow-none" /></span>
+        <div><h2 className="subtitulo">{title}</h2>{text && <p className="text-[13px] text-tinta-3">{text}</p>}</div>
+      </div>
+      {children}
+    </section>
+  );
 }
 
 export function PageHeader({ eyebrow, title, children }: { eyebrow: string; title: React.ReactNode; children?: React.ReactNode }) {
@@ -120,10 +165,12 @@ export function PageHeader({ eyebrow, title, children }: { eyebrow: string; titl
 
 /** Cifra grande: el signo $ va más chico y apagado */
 export function Money({ value, className }: { value: number | string | null | undefined; className?: string }) {
+  const n = Math.round(Number(value || 0));
   return (
     <span className={cx("num font-semibold tracking-[-0.04em] leading-none", className)}>
+      {n < 0 && <span className="mr-[0.06em]">−</span>}
       <span className="text-[0.55em] font-medium opacity-60 mr-[0.12em] align-[0.42em]">$</span>
-      {Math.round(Number(value || 0)).toLocaleString("es-AR")}
+      {Math.abs(n).toLocaleString("es-AR")}
     </span>
   );
 }
@@ -133,8 +180,8 @@ export function Chip({ active, children, onClick, className }: { active?: boolea
   return (
     <button type="button" onClick={onClick} aria-pressed={active}
       className={cx(
-        "h-11 px-4 rounded-full text-[14px] font-medium border transition-[transform,background-color,border-color,color] duration-150 active:scale-[0.96]",
-        active ? "bg-tinta text-white border-tinta" : "bg-white text-tinta border-linea hover:border-gris",
+        "h-11 px-4 rounded-[var(--radius-boton)] text-[14px] font-medium border transition-[transform,background-color,border-color,color] duration-150 active:scale-[0.96]",
+        active ? "bg-tinta text-white border-tinta" : "bg-tarjeta text-tinta border-linea hover:border-gris",
         className,
       )}>
       {children}
@@ -144,11 +191,11 @@ export function Chip({ active, children, onClick, className }: { active?: boolea
 
 export function Segmented<T extends string>({ value, onChange, options, label }: { value: T; onChange: (v: T) => void; options: { value: T; label: string }[]; label: string }) {
   return (
-    <div role="radiogroup" aria-label={label} className="flex p-1 rounded-full bg-hueso-2">
+    <div role="radiogroup" aria-label={label} className="flex p-1 rounded-[14px] bg-hueso-2">
       {options.map((o) => (
         <button key={o.value} type="button" role="radio" aria-checked={value === o.value} onClick={() => onChange(o.value)}
-          className={cx("flex-1 h-10 rounded-full text-[14px] font-medium transition-[background-color,color,box-shadow] duration-200",
-            value === o.value ? "bg-white text-tinta shadow-[0_1px_3px_rgba(18,18,18,0.12)]" : "text-tinta-3 hover:text-tinta")}>
+          className={cx("flex-1 min-w-0 h-10 px-1 rounded-[10px] text-[14px] font-medium whitespace-nowrap transition-[background-color,color,box-shadow] duration-200",
+            value === o.value ? "bg-tarjeta text-tinta shadow-[0_1px_3px_rgba(18,18,18,0.12)]" : "text-tinta-3 hover:text-tinta")}>
           {o.label}
         </button>
       ))}
@@ -229,7 +276,7 @@ export function Sheet({ open, onClose, title, children, footer }: {
         <div className="sm:hidden mx-auto mt-2.5 h-1 w-9 rounded-full bg-gris/50" aria-hidden />
         <div className="px-5 pt-3 sm:pt-5 pb-3 flex items-center justify-between gap-3">
           <h2 id={titleId} className="text-[20px] font-semibold tracking-[-0.025em] truncate">{title}</h2>
-          <IconButton label="Cerrar" onClick={onClose} className="-mr-2 bg-hueso-2/70"><X className="size-5" /></IconButton>
+          <IconButton label="Cerrar" onClick={onClose} className="-mr-1 bg-hueso-2/70"><X className="size-5" /></IconButton>
         </div>
         <div className="px-5 pb-6 overflow-y-auto overscroll-contain flex-1">{children}</div>
         {footer && <div className="px-5 pt-3 pb-[max(16px,env(safe-area-inset-bottom))] border-t border-linea bg-hueso rounded-b-[28px] space-y-2">{footer}</div>}
@@ -237,6 +284,18 @@ export function Sheet({ open, onClose, title, children, footer }: {
       </div>
     </div>
   );
+}
+
+/** true en pantallas de escritorio (≥1024px). En el primer render es false. */
+export function useEscritorio() {
+  const [si, setSi] = useState(false);
+  useEffect(() => {
+    const mq = window.matchMedia("(min-width: 1024px)");
+    const f = () => setSi(mq.matches);
+    f(); mq.addEventListener("change", f);
+    return () => mq.removeEventListener("change", f);
+  }, []);
+  return si;
 }
 
 /** Guarda el último valor no nulo (para que una hoja no se vacíe mientras se cierra) */

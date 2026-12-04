@@ -20,6 +20,9 @@ Si algo no está acá, no se inventa en la pantalla: se suma al sistema.
 | `linea` | #E4E4DC | Bordes y divisores |
 | `acento` | #FF6A13 | Acento. Ver reglas abajo |
 | `ok` / `alerta` / `mal` (+ `-suave`) | — | Estados: confirmado / a confirmar y deuda / cancelado y errores |
+| `tarjeta` | #FFFFFF | Superficie de tarjetas, inputs y botones secundarios. Usar `bg-tarjeta`, no `bg-white`: los temas de la web pública la cambian |
+| `marca` / `marca-texto` | #121212 / #FFFFFF | Color del negocio en su web pública. Se pisa con `marcaVars()` en el contenedor; el texto se calcula por contraste |
+| `whatsapp` | #25D366 | Solo para `WhatsAppButton` |
 
 Reglas del naranja:
 - Nunca de fondo dominante. Aparece en: el punto de la marca, la barra de avance, el check de selección,
@@ -27,6 +30,8 @@ Reglas del naranja:
   "Confirmar turno", "Cobrar").
 - Sobre naranja el texto va en `tinta` (no blanco: no llega a contraste).
 - La tarjeta oscura (`tarjeta-tinta`) lleva un resplandor naranja muy suave en una esquina. Nada más.
+- En la web pública del negocio (`/r/<slug>`) no hay naranja: el acento es `marca`, el color que eligió el negocio.
+  Va solo de fondo (botones, día elegido, avance) con `text-marca-texto` arriba; nunca como color de texto suelto.
 
 ## Tipografía
 
@@ -47,18 +52,24 @@ el número a 44–48 px con tracking -0.04em. Horas en listas: 17 px semibold.
 ## Espaciado y forma
 
 - Base 4 px. Margen de pantalla 20 px. Entre bloques 20 px (`space-y-5`); entre secciones grandes 36 px.
-- Radios: tarjetas 22 px (`--radius-card`), controles 14 px (`--radius-control`), hojas 28 px, botones y chips pastilla.
+- Radios: tarjetas 22 px (`--radius-card`), hojas 28 px. Botones, botones de ícono, chips e inputs son rectángulos
+  de 12 px (`--radius-boton`, `--radius-control`): se cambia en `globals.css` y cambia en toda la app. El segmentado
+  lleva 14 px afuera y 10 px adentro. Pastilla (`rounded-full`) solo para lo que no se toca: estados, avatares, puntos, barras de avance.
 - Bordes de 1 px en `linea`. Sombras: `shadow-card` (casi nada) en reposo, `shadow-flota` en lo que flota
   (barra de abajo, selección, hover), `shadow-hoja` en las hojas.
 - Objetivos táctiles ≥ 44 px: botones 44 / 48 / 56 (`sm` / `md` / `lg`), inputs 52, filas de lista ≥ 68.
-- Anchos: públicas 480 px, onboarding 520 px, panel 680 px por columna (Inicio usa dos columnas en escritorio).
+- Anchos: web del negocio 1120 px, `/turno` 480 px, onboarding 520 px, panel 680 px por columna
+  (Inicio y Mi sitio usan todo el ancho, hasta 1200 px).
+- Panel en escritorio: barra lateral angosta (92 px, ícono + nombre) y arriba el buscador global. En el celu, barra de abajo con 5.
 
 ## Componentes (`ui.tsx`)
 
 - `Button`: `primario` (tinta), `acento` (uno por flujo), `secundario` (blanco con borde), `fantasma`, `peligro`.
   Cargando: spinner adentro sin cambiar el ancho.
-- `IconButton`: redondo de 44 px, siempre con `label`.
-- `Field` + `Input` / `MoneyInput`: label arriba, ayuda o error abajo. Foco: borde tinta + halo suave.
+- `IconButton`: cuadrado de 44 px, siempre con `label`.
+- `WhatsAppButton`: todo link a un chat de WhatsApp. Verde `whatsapp`, texto blanco y el logo; `soloIcono` para el cuadrado.
+- `Field` + `Input` / `Textarea` / `MoneyInput`: label arriba, ayuda o error abajo. Foco: borde tinta + halo suave.
+- `Img`: fotos subidas por el negocio. `Seccion`: encabezado con ícono 3D (Ajustes).
 - `Segmented`: para 2–3 opciones excluyentes (período, forma de pago, tipo de cliente).
 - `Chip`: opciones sueltas (servicios, profesionales).
 - `Toggle`: `role="switch"`, 52×32.
@@ -66,6 +77,24 @@ el número a 44–48 px con tracking -0.04em. Horas en listas: 17 px semibold.
 - `Sheet`: sube desde abajo en el celu, centrada en escritorio; el botón principal va fijo en `footer`.
 - `Empty`, `FullMessage`: siempre con ícono 3D, una frase humana y, si se puede, una acción.
 - `Skeleton` / `SkeletonRows`: en cargas de contenido. Spinner solo adentro de botones.
+
+## Web del negocio y Mi sitio
+
+- `/r/<slug>` es una página completa: barra fija (logo, anclas, Mis turnos, Reservar), portada y secciones
+  (Servicios, Galería, Equipo, Ubicación, Contacto). La reserva se abre encima (`Reserva`): pantalla completa en el celu, ventana en escritorio.
+- Lo que se personaliza vive en `businesses.site` (ver `Sitio` en `src/lib/sitio.ts`): tema, orden y secciones ocultas,
+  composición de cada sección y textos. El color va aparte, en `brand_color`.
+- Temas: `tema-claro`, `tema-oscuro`, `tema-clasico` (clases en `globals.css` que pisan los tokens). Los títulos usan `titular`,
+  que toma la tipografía del tema (serif en Clásico). Un tema nuevo = una clase con tokens + una entrada en `TEMAS`.
+- Sin fotos: la portada es un bloque del color de marca con el ícono 3D del rubro (o el logo). Nunca un hueco gris.
+- Editor (`/panel/sitio/`): modos Editar · Tema · Organizar, deshacer/rehacer, vista previa real en un iframe que recibe
+  el borrador por `postMessage`. Nada se publica hasta tocar Guardar (un solo botón naranja).
+
+## Gráficos
+
+Una sola serie, en `tinta`. Barras finas con punta redondeada de 4 px apoyadas en la base, 2 px entre barras,
+grilla punteada en `linea`, ejes en `tinta-3`. El valor se ve al pasar el mouse o con foco (cada barra tiene su `aria-label`).
+Nada de dos ejes ni colores por barra.
 
 ## Íconos
 
@@ -86,6 +115,9 @@ el número a 44–48 px con tracking -0.04em. Horas en listas: 17 px semibold.
 | completado | "Atendido" (neutro) |
 | no_asistio | "No vino" (neutro apagado) |
 | cancelado | "Cancelado" (mal) |
+
+- En vivo: Inicio, Agenda, Caja y Clientes se actualizan solos con `useLive` (Supabase Realtime). Cuando entra una reserva
+  desde la web aparece un toast: "Nueva reserva: Juan" + día, hora y servicio.
 
 - Seleccionado: borde tinta de 1.5 px (+ check naranja en tarjetas de elección). Chips y días: fondo tinta.
 - Deshabilitado: 40 % de opacidad. Error: texto `mal` sobre `mal-suave`, con `role="alert"`.

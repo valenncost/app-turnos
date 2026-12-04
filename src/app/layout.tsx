@@ -23,7 +23,7 @@ export default function RootLayout({ children }: Readonly<{ children: React.Reac
       <body className={`${GeistSans.variable} antialiased`}>
         {children}
         <Toaster position="top-center" offset={16} mobileOffset={12}
-          toastOptions={{ style: { fontFamily: "var(--font-geist-sans)", background: "#121212", color: "#fff", border: "none", borderRadius: 18, fontSize: 15, fontWeight: 500, padding: "14px 18px", boxShadow: "0 14px 34px -10px rgb(18 18 18 / 0.4)" } }} />
+          toastOptions={{ classNames: { description: "!text-white/70" }, style: { fontFamily: "var(--font-geist-sans)", background: "#121212", color: "#fff", border: "none", borderRadius: 18, fontSize: 15, fontWeight: 500, padding: "14px 18px", boxShadow: "0 14px 34px -10px rgb(18 18 18 / 0.4)" } }} />
       </body>
     </html>
   );

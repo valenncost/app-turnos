@@ -1,29 +1,18 @@
 "use client";
 import { useCallback, useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
-import { ArrowUpRight, LogOut, Plus, Trash2 } from "lucide-react";
+import Link from "next/link";
+import { ArrowUpRight, LogOut, Paintbrush, Plus, Trash2 } from "lucide-react";
 import { toast } from "sonner";
 import { supabase, errorMsg } from "@/lib/supabase";
 import { useBusiness } from "@/lib/useBusiness";
 import { loadCatalog, type Professional, type Service } from "@/lib/data";
 import { duration } from "@/lib/format";
 import { ICONO, RUBROS, rubroIcon } from "@/lib/rubros";
-import { Avatar, Button, Card, Field, Icon3D, IconButton, Input, PageHeader, Skeleton, Toggle, cx, inputCls } from "@/components/ui";
+import { Avatar, Button, Card, Field, Icon3D, IconButton, Img, Input, PageHeader, Seccion, Skeleton, Toggle, cx, inputCls } from "@/components/ui";
 
 const DIAS = [{ n: 1, l: "Lunes" }, { n: 2, l: "Martes" }, { n: 3, l: "Miércoles" }, { n: 4, l: "Jueves" }, { n: 5, l: "Viernes" }, { n: 6, l: "Sábado" }, { n: 0, l: "Domingo" }];
 type Hour = { id?: string; weekday: number; opens: string; closes: string };
-
-function Seccion({ icon, title, text, children }: { icon: string; title: string; text?: string; children: React.ReactNode }) {
-  return (
-    <section>
-      <div className="flex items-center gap-3 mb-3">
-        <span className="size-11 rounded-[14px] bg-white border border-linea shadow-card grid place-items-center shrink-0"><Icon3D src={icon} size={28} className="!drop-shadow-none" /></span>
-        <div><h2 className="subtitulo">{title}</h2>{text && <p className="text-[13px] text-tinta-3">{text}</p>}</div>
-      </div>
-      {children}
-    </section>
-  );
-}
 
 function Select({ label, value, onChange, options, fmt }: { label: string; value: number; onChange: (n: number) => void; options: number[]; fmt: (n: number) => string }) {
   const opts = options.includes(value) ? options : [...options, value].sort((a, b) => a - b);
@@ -45,7 +34,6 @@ export default function Ajustes() {
   const [services, setServices] = useState<Service[] | null>(null);
   const [pros, setPros] = useState<Professional[]>([]);
   const [hours, setHours] = useState<Hour[]>([]);
-  const [datos, setDatos] = useState({ name: b.name, whatsapp: b.whatsapp ?? "", instagram: b.instagram ?? "", address: b.address ?? "", description: b.description ?? "" });
   const [reglas, setReglas] = useState({
     autoconfirm: b.autoconfirm, block_if_debt: b.block_if_debt, require_email: b.require_email,
     min_advance_minutes: b.min_advance_minutes, days_ahead: b.days_ahead, cancel_limit_hours: b.cancel_limit_hours,
@@ -118,16 +106,23 @@ export default function Ajustes() {
     <div className="space-y-9 max-w-[680px]">
       <PageHeader eyebrow="Ajustes" title="Tu negocio" />
 
-      <a href={`/r/${b.slug}`} target="_blank" rel="noreferrer" className="tarjeta-tinta flex items-center gap-4 rounded-[var(--radius-card)] p-4 transition-transform duration-200 active:scale-[0.99]">
-        <span className="size-14 rounded-2xl bg-white/10 grid place-items-center shrink-0"><Icon3D src={rubroIcon(b.rubro)} size={38} /></span>
-        <span className="flex-1 min-w-0">
-          <span className="block font-semibold tracking-[-0.01em] truncate">{b.name}</span>
-          <span className="block text-[13px] text-white/60 truncate">{RUBROS.find((r) => r.id === b.rubro)?.label ?? "Negocio"} · /r/{b.slug}</span>
-        </span>
-        <span className="text-[13px] font-medium flex items-center gap-1 text-white/80">Ver web <ArrowUpRight className="size-4" /></span>
-      </a>
+      <div className="tarjeta-tinta rounded-[var(--radius-card)] overflow-hidden">
+        <div className="flex items-center gap-4 p-4">
+          <span className="size-14 rounded-2xl bg-white/10 grid place-items-center shrink-0 overflow-hidden">
+            {b.logo_url ? <Img src={b.logo_url} className="size-full object-cover" /> : <Icon3D src={rubroIcon(b.rubro)} size={38} />}
+          </span>
+          <span className="flex-1 min-w-0">
+            <span className="block font-semibold tracking-[-0.01em] truncate">{b.name}</span>
+            <span className="block text-[13px] text-white/60 truncate">{RUBROS.find((r) => r.id === b.rubro)?.label ?? "Negocio"} · /r/{b.slug}</span>
+          </span>
+        </div>
+        <div className="grid grid-cols-2 border-t border-white/10 divide-x divide-white/10 text-[14px] font-semibold">
+          <Link href="/panel/sitio/" className="h-12 flex items-center justify-center gap-2 hover:bg-white/5 transition-colors"><Paintbrush className="size-4 text-acento" /> Editar mi sitio</Link>
+          <a href={`/r/${b.slug}`} target="_blank" rel="noreferrer" className="h-12 flex items-center justify-center gap-1.5 hover:bg-white/5 transition-colors">Ver web <ArrowUpRight className="size-4" /></a>
+        </div>
+      </div>
 
-      <Seccion icon={ICONO.etiqueta} title="Servicios" text="Lo que se puede reservar, con su precio y duración.">
+      <Seccion id="servicios" icon={ICONO.etiqueta} title="Servicios" text="Lo que se puede reservar, con su precio y duración.">
         {services === null ? <Skeleton className="h-48 !rounded-[22px]" /> : (
           <Card className="divide-y divide-linea">
             {services.map((s) => (
@@ -234,20 +229,6 @@ export default function Ajustes() {
               options={[0, 1, 2, 6, 12, 24, 48]} fmt={(n) => (n === 0 ? "Último momento" : `${n} h antes`)} />
           </div>
           <div className="py-4"><Button className="w-full" loading={saving === "reglas"} onClick={() => guardarNegocio(reglas, "reglas")}>Guardar reglas</Button></div>
-        </Card>
-      </Seccion>
-
-      <Seccion icon={ICONO.celular} title="Tu web" text="Lo que ven tus clientes cuando entran a tu link.">
-        <Card className="p-4 space-y-4">
-          <Field label="Nombre"><Input value={datos.name} onChange={(e) => setDatos({ ...datos, name: e.target.value })} maxLength={60} /></Field>
-          <Field label="Descripción corta"><Input value={datos.description} onChange={(e) => setDatos({ ...datos, description: e.target.value })} placeholder="Cortes clásicos y fade, sin vueltas" maxLength={120} /></Field>
-          <Field label="WhatsApp"><Input inputMode="tel" value={datos.whatsapp} onChange={(e) => setDatos({ ...datos, whatsapp: e.target.value })} placeholder="291 123 4567" /></Field>
-          <Field label="Instagram"><Input value={datos.instagram} onChange={(e) => setDatos({ ...datos, instagram: e.target.value })} placeholder="@tunegocio" autoCapitalize="none" /></Field>
-          <Field label="Dirección"><Input value={datos.address} onChange={(e) => setDatos({ ...datos, address: e.target.value })} placeholder="Calle 123" /></Field>
-          <Button className="w-full" loading={saving === "datos"} disabled={datos.name.trim().length < 2} onClick={() => guardarNegocio({
-            name: datos.name.trim(), whatsapp: datos.whatsapp.trim() || null, instagram: datos.instagram.trim().replace(/^@/, "") || null,
-            address: datos.address.trim() || null, description: datos.description.trim() || null,
-          }, "datos")}>Guardar datos</Button>
         </Card>
       </Seccion>
 

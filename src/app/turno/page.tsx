@@ -1,11 +1,11 @@
 "use client";
 import { useEffect, useState } from "react";
 import Link from "next/link";
-import { MapPin, MessageCircle } from "lucide-react";
+import { MapPin } from "lucide-react";
 import { supabase, errorMsg } from "@/lib/supabase";
 import { dayLong, money, timeOf, waLink } from "@/lib/format";
 import { ICONO } from "@/lib/rubros";
-import { Brand, Button, Card, FullMessage, Icon3D, Skeleton, StatusPill, btnBase, btnSize, btnVariant, cx } from "@/components/ui";
+import { Brand, Button, Card, FullMessage, Icon3D, Skeleton, StatusPill, btnBase, btnSize, btnVariant, cx, WhatsAppButton } from "@/components/ui";
 
 type Turno = {
   service: string; price: number; starts_at: string; ends_at: string; status: string; professional: string;
@@ -89,7 +89,7 @@ export default function MiTurno() {
         {err && <p role="alert" className="text-[14px] text-mal bg-mal-suave rounded-xl px-4 py-3">{err}</p>}
 
         <div className="space-y-2">
-          {wa && <a href={wa} target="_blank" rel="noreferrer" className={cx(btnBase, btnSize.lg, btnVariant.secundario, "w-full")}><MessageCircle className="size-[18px]" /> Escribirle al local</a>}
+          {wa && <WhatsAppButton href={wa} size="lg" className="w-full">Escribirle al local</WhatsAppButton>}
           {!activo && <Link href={`/r/${t.slug}`} className={cx(btnBase, btnSize.lg, btnVariant.primario, "w-full")}>Sacar otro turno</Link>}
           {activo && futuro && (confirm ? (
             <Card className="p-4 space-y-3 animate-aparece">

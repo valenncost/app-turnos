@@ -1,6 +1,6 @@
 import { supabase } from "./supabase";
 
-export type Professional = { id: string; name: string; active: boolean };
+export type Professional = { id: string; name: string; active: boolean; photo_url?: string | null; user_id?: string | null };
 export type Service = { id: string; name: string; price: number; duration_min: number; active: boolean; sort: number };
 export type Client = { id: string; name: string; phone: string | null; email: string | null; notes: string | null; created_at: string };
 export type Appointment = {
@@ -15,7 +15,7 @@ export type Payment = {
 
 export async function loadCatalog(businessId: string) {
   const [p, s] = await Promise.all([
-    supabase.from("professionals").select("id,name,active").eq("business_id", businessId).order("sort").order("created_at"),
+    supabase.from("professionals").select("*").eq("business_id", businessId).order("sort").order("created_at"),
     supabase.from("services").select("id,name,price,duration_min,active,sort").eq("business_id", businessId).order("sort").order("created_at"),
   ]);
   return { professionals: (p.data ?? []) as Professional[], services: (s.data ?? []) as Service[] };
@@ -41,4 +41,19 @@ export async function loadPayments(businessId: string, from: string, to: string)
     .lt("created_at", to)
     .order("created_at", { ascending: false });
   return (data ?? []) as Payment[];
+}
+
+export type Expense = { id: string; amount: number; concept: string; category: string; spent_on: string; created_at: string };
+
+/** Gastos entre dos fechas locales (YYYY-MM-DD), las dos incluidas */
+export async function loadExpenses(businessId: string, desde: string, hasta: string) {
+  const { data } = await supabase
+    .from("expenses")
+    .select("id,amount,concept,category,spent_on,created_at")
+    .eq("business_id", businessId)
+    .gte("spent_on", desde)
+    .lte("spent_on", hasta)
+    .order("spent_on", { ascending: false })
+    .order("created_at", { ascending: false });
+  return (data ?? []) as Expense[];
 }

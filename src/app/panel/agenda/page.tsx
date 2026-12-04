@@ -4,6 +4,7 @@ import { ChevronLeft, ChevronRight, Lock, Plus } from "lucide-react";
 import { toast } from "sonner";
 import { supabase, errorMsg } from "@/lib/supabase";
 import { useBusiness } from "@/lib/useBusiness";
+import { useLive } from "@/lib/useLive";
 import { loadAppointments, loadCatalog, type Appointment, type Professional, type Service } from "@/lib/data";
 import { addDays, dayNum, dayRange, localDate, timeOf, weekdayShort, dayLong, toISO, monthShort, plural } from "@/lib/format";
 import { ICONO } from "@/lib/rubros";
@@ -11,6 +12,7 @@ import { Button, Card, Empty, Icon3D, IconButton, PageHeader, SkeletonRows, cx }
 import { AppointmentSheet, BlockSheet, CobrarSheet, NewAppointmentSheet, TurnoRow } from "@/components/sheets";
 
 type Block = { id: string; starts_at: string; ends_at: string; reason: string | null };
+const VIVO = ["appointments", "blocks", "clients"] as const;
 
 export default function Agenda() {
   const { business } = useBusiness();
@@ -36,6 +38,12 @@ export default function Agenda() {
     setTurnos(t); setCat(c); setBloqueos((bl.data ?? []) as Block[]);
   }, [b.id, dia]);
   useEffect(() => { setTurnos(null); load(); }, [load]);
+  useLive(b.id, VIVO, load);
+  // /panel/agenda/?dia=2026-12-05 (desde el buscador) abre ese día
+  useEffect(() => {
+    const d = new URLSearchParams(window.location.search).get("dia");
+    if (d && /^\d{4}-\d{2}-\d{2}$/.test(d)) { setDia(d); setInicioSemana(d); }
+  }, []);
 
   const semana = Array.from({ length: 7 }, (_, i) => addDays(inicioSemana, i));
   const lista = turnos ?? [];

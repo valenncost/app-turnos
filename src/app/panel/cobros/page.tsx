@@ -1,116 +1,186 @@
 "use client";
 import { useCallback, useEffect, useState } from "react";
-import { Plus } from "lucide-react";
+import { Minus, Plus } from "lucide-react";
 import { useBusiness } from "@/lib/useBusiness";
-import { loadAppointments, loadPayments, type Appointment, type Payment } from "@/lib/data";
-import { addDays, dayRange, localDate, money, timeOf, dayShort, plural } from "@/lib/format";
+import { useLive } from "@/lib/useLive";
+import { loadAppointments, loadExpenses, loadPayments, type Appointment, type Expense, type Payment } from "@/lib/data";
+import { addDays, dayRange, localDate, money, timeOf, dayShort, dayLong, plural, toISO } from "@/lib/format";
 import { ICONO } from "@/lib/rubros";
 import { Avatar, Button, Card, Empty, Icon3D, Money, PageHeader, Segmented, SkeletonRows } from "@/components/ui";
-import { CobrarSheet } from "@/components/sheets";
+import { CobrarSheet, ExpenseSheet, categoria } from "@/components/sheets";
 
-const RANGO = { hoy: "hoy", semana: "en 7 días", mes: "en 30 días" };
+type Rango = "hoy" | "semana" | "treinta" | "mes";
+const RANGO: Record<Rango, string> = { hoy: "hoy", semana: "en 7 días", treinta: "en 30 días", mes: "este mes" };
 const METODO: Record<string, string> = { efectivo: "Efectivo", transferencia: "Transferencia", mixto: "Mixto" };
+const VIVO = ["payments", "expenses", "appointments"] as const;
 
-export default function Cobros() {
-  const { business } = useBusiness();
+export default function Caja() {
+  const { business, user } = useBusiness();
   const b = business!;
   const hoy = localDate();
-  const [rango, setRango] = useState<"hoy" | "semana" | "mes">("hoy");
+  const [rango, setRango] = useState<Rango>("hoy");
+  const [ver, setVer] = useState<"ingresos" | "gastos">("ingresos");
   const [pagos, setPagos] = useState<Payment[] | null>(null);
+  const [gastos, setGastos] = useState<Expense[]>([]);
   const [pendientes, setPendientes] = useState<Appointment[]>([]);
   const [cobrar, setCobrar] = useState<Appointment | null>(null);
   const [suelto, setSuelto] = useState(false);
+  const [gasto, setGasto] = useState<Expense | null | undefined>(undefined); // undefined = cerrado, null = nuevo
 
   const load = useCallback(async () => {
-    const desde = rango === "hoy" ? hoy : rango === "semana" ? addDays(hoy, -6) : addDays(hoy, -29);
+    const desde = rango === "hoy" ? hoy : rango === "semana" ? addDays(hoy, -6) : rango === "treinta" ? addDays(hoy, -29) : `${hoy.slice(0, 8)}01`;
     const from = dayRange(desde).from, to = dayRange(hoy).to;
-    const [p, t] = await Promise.all([loadPayments(b.id, from, to), loadAppointments(b.id, dayRange(hoy).from, dayRange(hoy).to)]);
-    setPagos(p);
+    const [p, t, g] = await Promise.all([loadPayments(b.id, from, to), loadAppointments(b.id, dayRange(hoy).from, dayRange(hoy).to), loadExpenses(b.id, desde, hoy)]);
+    setPagos(p); setGastos(g);
     setPendientes(t.filter((x) => (x.status === "confirmado" || x.status === "reservado") && new Date(x.starts_at) <= new Date(Date.now() + 3600000)));
   }, [b.id, hoy, rango]);
   useEffect(() => { load(); }, [load]);
+  useLive(b.id, VIVO, load);
 
   const lista = pagos ?? [];
   const total = lista.reduce((s, p) => s + Number(p.amount), 0);
   const efectivo = lista.reduce((s, p) => s + Number(p.cash_amount), 0);
   const transf = lista.reduce((s, p) => s + Number(p.transfer_amount), 0);
   const pctEf = total > 0 ? Math.round((efectivo / total) * 100) : 0;
+  const gastado = gastos.reduce((s, g) => s + Number(g.amount), 0);
+  const porDia = [...new Set(gastos.map((g) => g.spent_on))].map((d) => ({ d, items: gastos.filter((g) => g.spent_on === d) }));
+  const nombreDia = (d: string) => (d === hoy ? "Hoy" : d === addDays(hoy, -1) ? "Ayer" : dayLong(toISO(d, "12:00")));
 
   return (
     <div className="space-y-5 max-w-[680px]">
-      <PageHeader eyebrow="Cobros" title="Tu caja">
+      <PageHeader eyebrow="Caja" title="Tu caja">
+        <Button variant="secundario" onClick={() => setGasto(null)}><Minus className="size-4" /> Gasto</Button>
         <Button onClick={() => setSuelto(true)}><Plus className="size-4" /> Cobro</Button>
       </PageHeader>
 
       <Segmented label="Período" value={rango} onChange={setRango}
-        options={[{ value: "hoy", label: "Hoy" }, { value: "semana", label: "7 días" }, { value: "mes", label: "30 días" }]} />
+        options={[{ value: "hoy", label: "Hoy" }, { value: "semana", label: "7 días" }, { value: "treinta", label: "30 días" }, { value: "mes", label: "Este mes" }]} />
 
-      <section className="tarjeta-tinta relative rounded-[var(--radius-card)] p-5 overflow-hidden" aria-label="Total cobrado">
+      <section className="tarjeta-tinta relative rounded-[var(--radius-card)] p-5 overflow-hidden" aria-label="Resumen del período">
         <Icon3D src={ICONO.bolsa} size={80} className="absolute -top-1 right-1 rotate-6 animate-flota" />
-        <p className="text-[13px] text-white/60">Cobrado {RANGO[rango]}</p>
-        <Money value={total} className="block text-[48px] mt-2" />
-        <p className="text-[13px] text-white/60 mt-2 num">{pagos === null ? " " : plural(lista.length, "cobro", "cobros")}</p>
-        <div className="mt-5 h-1.5 rounded-full bg-white/15 overflow-hidden flex" aria-hidden>
-          <div className="h-full bg-acento rounded-full transition-[width] duration-700 ease-[var(--ease-salida)]" style={{ width: `${pctEf}%` }} />
-        </div>
-        <dl className="grid grid-cols-2 gap-4 mt-4">
+        <p className="text-[13px] text-white/60">Ganancia {RANGO[rango]}</p>
+        <Money value={total - gastado} className="block text-[48px] mt-2" />
+        <p className="text-[13px] text-white/60 mt-2">{pagos === null ? " " : "Lo que cobraste menos lo que gastaste"}</p>
+        <dl className="grid grid-cols-2 gap-4 mt-5 pt-4 border-t border-white/10">
           <div>
-            <dt className="text-[12px] text-white/60 flex items-center gap-1.5"><span className="size-2 rounded-full bg-acento" />Efectivo</dt>
-            <dd className="num text-[20px] font-semibold tracking-[-0.02em] mt-0.5">{money(efectivo)}</dd>
+            <dt className="text-[12px] text-white/60">Cobrado</dt>
+            <dd className="num text-[20px] font-semibold tracking-[-0.02em] mt-0.5">{money(total)}</dd>
           </div>
           <div>
-            <dt className="text-[12px] text-white/60 flex items-center gap-1.5"><span className="size-2 rounded-full bg-white/30" />Transferencia</dt>
-            <dd className="num text-[20px] font-semibold tracking-[-0.02em] mt-0.5">{money(transf)}</dd>
+            <dt className="text-[12px] text-white/60">Gastado</dt>
+            <dd className="num text-[20px] font-semibold tracking-[-0.02em] mt-0.5">{gastado > 0 ? "−" : ""}{money(gastado)}</dd>
           </div>
         </dl>
       </section>
 
-      {pendientes.length > 0 && (
-        <section>
-          <h2 className="subtitulo mb-3 flex items-center gap-2"><Icon3D src={ICONO.campana} size={22} className="!drop-shadow-none" /> Turnos para cobrar</h2>
-          <Card className="divide-y divide-linea">
-            {pendientes.map((t) => (
-              <div key={t.id} className="flex items-center gap-3 px-4 min-h-[76px] py-3">
-                <span className="num font-semibold text-[17px] tracking-[-0.02em] w-12 shrink-0">{timeOf(t.starts_at)}</span>
-                <span className="flex-1 min-w-0">
-                  <span className="block font-medium truncate">{t.clients?.name ?? "Cliente ocasional"}</span>
-                  <span className="block text-[13px] text-tinta-3 truncate num">{t.service_name} · {money(t.price)}</span>
-                </span>
-                <Button size="sm" variant="acento" onClick={() => setCobrar(t)}>Cobrar</Button>
+      <Segmented label="Qué ver" value={ver} onChange={setVer}
+        options={[{ value: "ingresos", label: `Ingresos${pagos && lista.length ? ` · ${lista.length}` : ""}` }, { value: "gastos", label: `Gastos${gastos.length ? ` · ${gastos.length}` : ""}` }]} />
+
+      {ver === "ingresos" && (
+        <>
+          {total > 0 && (
+            <Card className="p-4">
+              <div className="h-1.5 rounded-full bg-hueso-2 overflow-hidden" aria-hidden>
+                <div className="h-full bg-tinta rounded-full transition-[width] duration-700 ease-[var(--ease-salida)]" style={{ width: `${pctEf}%` }} />
               </div>
-            ))}
-          </Card>
-        </section>
+              <dl className="grid grid-cols-2 gap-4 mt-3">
+                <div>
+                  <dt className="text-[12px] text-tinta-3 flex items-center gap-1.5"><span className="size-2 rounded-full bg-tinta" />Efectivo</dt>
+                  <dd className="num text-[18px] font-semibold tracking-[-0.02em] mt-0.5">{money(efectivo)}</dd>
+                </div>
+                <div>
+                  <dt className="text-[12px] text-tinta-3 flex items-center gap-1.5"><span className="size-2 rounded-full bg-gris/60" />Transferencia</dt>
+                  <dd className="num text-[18px] font-semibold tracking-[-0.02em] mt-0.5">{money(transf)}</dd>
+                </div>
+              </dl>
+            </Card>
+          )}
+
+          {pendientes.length > 0 && (
+            <section>
+              <h2 className="subtitulo mb-3 flex items-center gap-2"><Icon3D src={ICONO.campana} size={22} className="!drop-shadow-none" /> Turnos para cobrar</h2>
+              <Card className="divide-y divide-linea">
+                {pendientes.map((t) => (
+                  <div key={t.id} className="flex items-center gap-3 px-4 min-h-[76px] py-3">
+                    <span className="num font-semibold text-[17px] tracking-[-0.02em] w-12 shrink-0">{timeOf(t.starts_at)}</span>
+                    <span className="flex-1 min-w-0">
+                      <span className="block font-medium truncate">{t.clients?.name ?? "Cliente ocasional"}</span>
+                      <span className="block text-[13px] text-tinta-3 truncate num">{t.service_name} · {money(t.price)}</span>
+                    </span>
+                    <Button size="sm" variant="acento" onClick={() => setCobrar(t)}>Cobrar</Button>
+                  </div>
+                ))}
+              </Card>
+            </section>
+          )}
+
+          <section>
+            <h2 className="subtitulo mb-3">Cobros</h2>
+            {pagos === null ? <SkeletonRows n={3} avatar /> : lista.length === 0 ? (
+              <Card>
+                <Empty img={ICONO.recibo} title={rango === "hoy" ? "Hoy todavía no cobraste nada" : "No hay cobros en este período"} text="Cuando cobres un turno o registres un cobro suelto, aparece acá." />
+              </Card>
+            ) : (
+              <Card className="divide-y divide-linea animate-aparece">
+                {lista.map((p) => (
+                  <div key={p.id} className="flex items-center gap-3 px-4 min-h-[72px] py-3">
+                    {p.clients?.name ? <Avatar name={p.clients.name} size={40} />
+                      : <span className="size-10 rounded-full bg-hueso grid place-items-center shrink-0"><Icon3D src={ICONO.billete} size={24} className="!drop-shadow-none" /></span>}
+                    <span className="flex-1 min-w-0">
+                      <span className="block font-medium truncate">{p.clients?.name ?? p.concept ?? "Cobro"}</span>
+                      <span className="block text-[13px] text-tinta-3 truncate">{p.clients?.name && p.concept ? `${p.concept} · ` : ""}{METODO[p.method] ?? p.method}</span>
+                    </span>
+                    <span className="text-right shrink-0">
+                      <span className="num block font-semibold text-[16px] tracking-[-0.02em] text-ok">+{money(p.amount)}</span>
+                      <span className="num block text-[12px] text-tinta-3">{rango === "hoy" ? timeOf(p.created_at) : `${dayShort(p.created_at)} · ${timeOf(p.created_at)}`}</span>
+                    </span>
+                  </div>
+                ))}
+              </Card>
+            )}
+          </section>
+        </>
       )}
 
-      <section>
-        <h2 className="subtitulo mb-3">Movimientos</h2>
-        {pagos === null ? <SkeletonRows n={3} avatar /> : lista.length === 0 ? (
-          <Card>
-            <Empty img={ICONO.recibo} title={rango === "hoy" ? "Hoy todavía no cobraste nada" : "No hay cobros en este período"} text="Cuando cobres un turno o registres un cobro suelto, aparece acá." />
-          </Card>
-        ) : (
-          <Card className="divide-y divide-linea animate-aparece">
-            {lista.map((p) => (
-              <div key={p.id} className="flex items-center gap-3 px-4 min-h-[72px] py-3">
-                {p.clients?.name ? <Avatar name={p.clients.name} size={40} />
-                  : <span className="size-10 rounded-full bg-hueso grid place-items-center shrink-0"><Icon3D src={ICONO.billete} size={24} className="!drop-shadow-none" /></span>}
-                <span className="flex-1 min-w-0">
-                  <span className="block font-medium truncate">{p.clients?.name ?? p.concept ?? "Cobro"}</span>
-                  <span className="block text-[13px] text-tinta-3 truncate">{p.clients?.name && p.concept ? `${p.concept} · ` : ""}{METODO[p.method] ?? p.method}</span>
-                </span>
-                <span className="text-right shrink-0">
-                  <span className="num block font-semibold text-[16px] tracking-[-0.02em] text-ok">+{money(p.amount)}</span>
-                  <span className="num block text-[12px] text-tinta-3">{rango === "hoy" ? timeOf(p.created_at) : `${dayShort(p.created_at)} · ${timeOf(p.created_at)}`}</span>
-                </span>
+      {ver === "gastos" && (pagos === null ? <SkeletonRows n={3} avatar /> : gastos.length === 0 ? (
+        <Card>
+          <Empty img={ICONO.recibo} title={rango === "hoy" ? "Hoy no anotaste gastos" : "No hay gastos en este período"} text="Anotá lo que gastás (insumos, alquiler, productos) y te mostramos cuánto ganás de verdad.">
+            <Button size="sm" onClick={() => setGasto(null)}><Minus className="size-4" /> Anotar un gasto</Button>
+          </Empty>
+        </Card>
+      ) : (
+        <div className="space-y-5 animate-aparece">
+          {porDia.map(({ d, items }) => (
+            <section key={d}>
+              <div className="flex items-baseline justify-between mb-2.5 px-1">
+                <h2 className="text-[14px] font-semibold first-letter:uppercase">{nombreDia(d)}</h2>
+                <p className="num text-[13px] text-tinta-3">−{money(items.reduce((s, g) => s + Number(g.amount), 0))}</p>
               </div>
-            ))}
-          </Card>
-        )}
-      </section>
+              <Card className="divide-y divide-linea overflow-hidden">
+                {items.map((g) => {
+                  const c = categoria(g.category);
+                  return (
+                    <button key={g.id} type="button" onClick={() => setGasto(g)} aria-label={`${g.concept}, ${money(g.amount)}: editar`}
+                      className="w-full flex items-center gap-3 px-4 min-h-[72px] py-3 text-left transition-colors duration-150 hover:bg-hueso/60 active:bg-hueso">
+                      <span className="size-10 rounded-[12px] bg-hueso grid place-items-center shrink-0"><Icon3D src={c.icon} size={26} className="!drop-shadow-none" /></span>
+                      <span className="flex-1 min-w-0">
+                        <span className="block font-medium truncate">{g.concept}</span>
+                        <span className="block text-[13px] text-tinta-3 truncate">{c.label}</span>
+                      </span>
+                      <span className="num font-semibold text-[16px] tracking-[-0.02em] shrink-0">−{money(g.amount)}</span>
+                    </button>
+                  );
+                })}
+              </Card>
+            </section>
+          ))}
+          <p className="text-[13px] text-tinta-3 px-1">{plural(gastos.length, "gasto", "gastos")} {RANGO[rango]}. Tocá uno para editarlo o borrarlo.</p>
+        </div>
+      ))}
 
       <CobrarSheet open={!!cobrar} onClose={() => setCobrar(null)} businessId={b.id} appointment={cobrar} suggested={Number(cobrar?.price ?? 0)} title="Cobrar turno" onSaved={load} />
       <CobrarSheet open={suelto} onClose={() => setSuelto(false)} businessId={b.id} suggested={0} title="Cobro suelto" onSaved={load} />
+      <ExpenseSheet open={gasto !== undefined} onClose={() => setGasto(undefined)} businessId={b.id} userId={user?.id} expense={gasto} onSaved={load} />
     </div>
   );
 }

@@ -8,6 +8,9 @@ export type Business = {
   id: string; name: string; slug: string; rubro: string; address: string | null; whatsapp: string | null; instagram: string | null;
   description: string | null; min_advance_minutes: number; days_ahead: number; autoconfirm: boolean; require_email: boolean;
   require_phone: boolean; block_if_debt: boolean; cancel_limit_hours: number;
+  // Mi sitio (migración 0002): pueden faltar si todavía no se aplicó
+  logo_url?: string | null; cover_url?: string | null; brand_color?: string | null; gallery?: string[] | null;
+  transfer_alias?: string | null; lat?: number | null; lng?: number | null; site?: unknown;
 };
 
 type Ctx = { user: User | null; business: Business | null; loading: boolean; reload: () => Promise<void> };

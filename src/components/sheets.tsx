@@ -1,12 +1,13 @@
 "use client";
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import { toast } from "sonner";
-import { Check, ChevronRight, MessageCircle, Search } from "lucide-react";
+import { Check, ChevronRight, Search, Trash2 } from "lucide-react";
 import { supabase, errorMsg } from "@/lib/supabase";
-import { duration, money, toISO, timeOf, dayLong, waLink } from "@/lib/format";
-import type { Appointment, Client, Professional, Service } from "@/lib/data";
-import { Avatar, Button, Chip, Field, Input, MoneyInput, Segmented, Sheet, StatusPill, btnBase, btnSize, btnVariant, cx, useLast } from "./ui";
+import { duration, localDate, money, toISO, timeOf, dayLong, waLink } from "@/lib/format";
+import { ICONO } from "@/lib/rubros";
+import type { Appointment, Client, Expense, Professional, Service } from "@/lib/data";
+import { Avatar, Button, Chip, Field, Input, MoneyInput, Segmented, Sheet, StatusPill, WhatsAppButton, btnBase, btnSize, btnVariant, cx, useLast } from "./ui";
 
 const Label = ({ children }: { children: React.ReactNode }) => <p className="text-[13px] font-medium text-tinta-2 mb-2">{children}</p>;
 
@@ -356,11 +357,7 @@ export function AppointmentSheet({ appointment, onClose, onCobrar, onSaved }: {
             <Avatar name="?" size={40} /><span className="font-medium">Cliente ocasional</span>
           </div>
         )}
-        {wa && (
-          <a href={wa} target="_blank" rel="noreferrer" className={cx(btnBase, btnSize.md, btnVariant.secundario, "w-full")}>
-            <MessageCircle className="size-4" /> Escribirle por WhatsApp
-          </a>
-        )}
+        {wa && <WhatsAppButton href={wa} className="w-full" />}
       </div>
     </Sheet>
   );
@@ -386,3 +383,92 @@ export function TurnoRow({ t, onClick, sub }: { t: Appointment; onClick: () => v
   );
 }
 
+
+/* ---------- Gastos ---------- */
+export const CATEGORIAS = [
+  { id: "productos", label: "Productos", icon: ICONO.etiqueta },
+  { id: "insumos", label: "Insumos", icon: "/rubros/estetica.webp" },
+  { id: "alquiler", label: "Alquiler", icon: ICONO.tienda },
+  { id: "servicios", label: "Servicios", icon: ICONO.rayo },
+  { id: "sueldos", label: "Sueldos", icon: ICONO.equipo },
+  { id: "otros", label: "Otros", icon: ICONO.recibo },
+] as const;
+export const categoria = (id: string) => CATEGORIAS.find((c) => c.id === id) ?? CATEGORIAS[CATEGORIAS.length - 1];
+
+/** Anotar un gasto nuevo, o editar / borrar uno que ya está */
+export function ExpenseSheet({ open, onClose, businessId, userId, expense, onSaved }: {
+  open: boolean; onClose: () => void; businessId: string; userId?: string; expense?: Expense | null; onSaved: () => void;
+}) {
+  const hoy = localDate();
+  const [monto, setMonto] = useState(0);
+  const [concepto, setConcepto] = useState("");
+  const [cat, setCat] = useState("insumos");
+  const [fecha, setFecha] = useState(hoy);
+  const [saving, setSaving] = useState<"guardar" | "borrar" | null>(null);
+  const [confirmar, setConfirmar] = useState(false);
+  // undefined = cerrada; mientras se cierra sigue mostrando lo último (nuevo o el gasto que se editaba)
+  const ultimo = useRef<Expense | null>(null);
+  if (expense !== undefined) ultimo.current = expense;
+  const editando = ultimo.current;
+  useEffect(() => {
+    if (!open) return;
+    setMonto(expense ? Number(expense.amount) : 0); setConcepto(expense?.concept ?? ""); setCat(expense?.category ?? "insumos");
+    setFecha(expense?.spent_on ?? localDate()); setConfirmar(false);
+  }, [open, expense]);
+
+  async function guardar() {
+    setSaving("guardar");
+    const fila = { amount: monto, concept: concepto.trim(), category: cat, spent_on: fecha };
+    const { error } = editando
+      ? await supabase.from("expenses").update(fila).eq("id", editando.id)
+      : await supabase.from("expenses").insert({ ...fila, business_id: businessId, created_by: userId ?? null });
+    setSaving(null);
+    if (error) return toast.error(errorMsg(error));
+    toast.success(editando ? "Gasto actualizado" : `Anotaste un gasto de ${money(monto)}`);
+    onSaved(); onClose();
+  }
+  async function borrar() {
+    if (!editando) return;
+    setSaving("borrar");
+    const { error } = await supabase.from("expenses").delete().eq("id", editando.id);
+    setSaving(null);
+    if (error) return toast.error(errorMsg(error));
+    toast.success("Gasto borrado"); onSaved(); onClose();
+  }
+
+  return (
+    <Sheet open={open} onClose={onClose} title={editando ? "Editar gasto" : "Nuevo gasto"}
+      footer={confirmar ? (
+        <div className="space-y-3">
+          <p className="text-center font-medium">¿Borrás este gasto?</p>
+          <div className="grid grid-cols-2 gap-2">
+            <Button variant="secundario" onClick={() => setConfirmar(false)}>No, dejarlo</Button>
+            <Button variant="peligro" loading={saving === "borrar"} onClick={borrar}>Sí, borrar</Button>
+          </div>
+        </div>
+      ) : (
+        <>
+          <Button size="lg" className="w-full" loading={saving === "guardar"} disabled={monto <= 0 || concepto.trim().length < 2 || !fecha} onClick={guardar}>
+            {editando ? "Guardar cambios" : <>Anotar gasto <span className="num opacity-60 font-medium">· {money(monto)}</span></>}
+          </Button>
+          {editando && <Button variant="fantasma" className="w-full text-mal" onClick={() => setConfirmar(true)}><Trash2 className="size-4" /> Borrar gasto</Button>}
+        </>
+      )}>
+      <div className="space-y-5">
+        <label className="block text-center py-3">
+          <span className="eyebrow block mb-1">Monto</span>
+          <MoneyInput value={monto} onChange={setMonto} autoComplete="off"
+            className="!h-[68px] !text-[44px] font-semibold tracking-[-0.04em] text-center !bg-transparent !border-0 !shadow-none !px-0 caret-acento" />
+        </label>
+        <Field label="¿En qué gastaste?"><Input value={concepto} onChange={(ev) => setConcepto(ev.target.value)} placeholder="Tintura, cinta para el cuello, alquiler…" maxLength={80} /></Field>
+        <div>
+          <Label>Categoría</Label>
+          <div className="flex flex-wrap gap-2" role="radiogroup" aria-label="Categoría">
+            {CATEGORIAS.map((c) => <Chip key={c.id} active={cat === c.id} onClick={() => setCat(c.id)}>{c.label}</Chip>)}
+          </div>
+        </div>
+        <Field label="Fecha"><Input type="date" value={fecha} max={hoy} onChange={(ev) => setFecha(ev.target.value)} /></Field>
+      </div>
+    </Sheet>
+  );
+}

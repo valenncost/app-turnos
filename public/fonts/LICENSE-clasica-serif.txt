@@ -1,0 +1,8 @@
+"Clasica Serif" (clasica-serif.woff) es un recorte (solo caracteres latinos) de la tipografía Lora,
+renombrado como pide la licencia.
+
+Copyright 2011 The Lora Project Authors (https://github.com/cyrealtype/Lora-Cyrillic),
+with Reserved Font Name "Lora".
+
+This Font Software is licensed under the SIL Open Font License, Version 1.1.
+This license is available with a FAQ at: https://scripts.sil.org/OFL

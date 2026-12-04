@@ -2,20 +2,26 @@
 import { Suspense, useCallback, useEffect, useState } from "react";
 import { useSearchParams } from "next/navigation";
 import Link from "next/link";
-import { ArrowLeft, ChevronRight, MessageCircle, Search, X } from "lucide-react";
+import { ArrowLeft, ChevronRight, Search, X } from "lucide-react";
 import { toast } from "sonner";
 import { supabase, errorMsg } from "@/lib/supabase";
 import { useBusiness } from "@/lib/useBusiness";
+import { useLive } from "@/lib/useLive";
 import type { Appointment, Client } from "@/lib/data";
 import { money, dayShort, timeOf, waLink, plural } from "@/lib/format";
 import { ICONO } from "@/lib/rubros";
-import { Avatar, Button, Card, Empty, Icon3D, Input, Money, PageHeader, Skeleton, SkeletonRows, StatusPill, btnBase, btnVariant, cx } from "@/components/ui";
+import { Avatar, Button, Card, Empty, Icon3D, Input, Money, PageHeader, Skeleton, SkeletonRows, StatusPill, WhatsAppButton } from "@/components/ui";
 import { CobrarSheet } from "@/components/sheets";
+
+const VIVO_LISTA = ["clients"] as const;
+const VIVO_FICHA = ["clients", "appointments", "payments"] as const;
 
 function Lista() {
   const { business } = useBusiness();
   const [q, setQ] = useState("");
   const [items, setItems] = useState<Client[] | null>(null);
+  const [vivo, setVivo] = useState(0);
+  useLive(business!.id, VIVO_LISTA, () => setVivo((n) => n + 1));
   useEffect(() => {
     const t = setTimeout(async () => {
       let qb = supabase.from("clients").select("*").eq("business_id", business!.id).order("name").limit(200);
@@ -25,7 +31,7 @@ function Lista() {
       setItems((data ?? []) as Client[]);
     }, q ? 200 : 0);
     return () => clearTimeout(t);
-  }, [q, business]);
+  }, [q, business, vivo]);
 
   const buscando = q.trim().length > 0;
   return (
@@ -88,6 +94,9 @@ function Ficha({ id }: { id: string }) {
     setC((cl as Client) ?? null); setNotas((cl as Client)?.notes ?? ""); setTurnos((ts ?? []) as Appointment[]); setDeuda(Number(d ?? 0));
   }, [id]);
   useEffect(() => { load(); }, [load]);
+  // en vivo: no pisa las notas si las está escribiendo
+  const escribiendo = c != null && notas !== (c.notes ?? "");
+  useLive(business!.id, VIVO_FICHA, () => { if (!escribiendo) load(); });
 
   if (c === undefined) return (
     <div className="space-y-5 max-w-[680px]" aria-busy="true">
@@ -124,10 +133,7 @@ function Ficha({ id }: { id: string }) {
           <h1 className="titulo text-[26px] truncate">{c.name}</h1>
           <p className="text-tinta-3 text-[14px] mt-0.5 truncate num">{[c.phone, c.email].filter(Boolean).join(" · ") || "Sin datos de contacto"}</p>
         </div>
-        {wa && (
-          <a href={wa} target="_blank" rel="noreferrer" aria-label="Escribirle por WhatsApp" title="Escribirle por WhatsApp"
-            className={cx(btnBase, btnVariant.secundario, "size-12 !px-0 shrink-0")}><MessageCircle className="size-5" /></a>
-        )}
+        {wa && <WhatsAppButton href={wa} soloIcono />}
       </header>
 
       {deuda > 0 && (

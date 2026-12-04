@@ -18,13 +18,22 @@
   --color-alerta-suave: #fbeee3;
   --color-mal: #a23b3b;
   --color-mal-suave: #f7e9e9;
+  /* Superficie de tarjetas e inputs (los temas de la web pública la cambian) */
+  --color-tarjeta: #ffffff;
+  /* Color de marca del negocio en su web pública: se pisa con style en el contenedor */
+  --color-marca: #121212;
+  --color-marca-texto: #ffffff;
+  --color-whatsapp: #25d366;
+  --color-whatsapp-2: #1fb457;
 
   /* Tipografía */
   --font-sans: var(--font-geist-sans), ui-sans-serif, system-ui, sans-serif;
+  --font-titulo: var(--font-sans);
 
   /* Radios */
   --radius-card: 22px;
-  --radius-control: 14px;
+  --radius-control: 12px;
+  --radius-boton: 12px;
 
   /* Sombras */
   --shadow-card: 0 1px 2px rgb(18 18 18 / 0.04);
@@ -124,13 +133,57 @@ input[type="date"], input[type="time"] { -webkit-appearance: none; appearance: n
 /* Skeleton con brillo */
 @utility skeleton {
   border-radius: 10px;
-  background: linear-gradient(90deg, var(--color-hueso-2) 25%, #f7f7f2 50%, var(--color-hueso-2) 75%);
+  background: linear-gradient(90deg, var(--color-hueso-2) 25%, color-mix(in srgb, var(--color-hueso-2) 45%, var(--color-tarjeta)) 50%, var(--color-hueso-2) 75%);
   background-size: 200% 100%;
   animation: brillo 1.4s ease-in-out infinite;
 }
 @keyframes brillo {
   from { background-position: 200% 0; }
   to { background-position: -200% 0; }
+}
+
+/* Títulos de la web pública: toman la tipografía del tema */
+@utility titular {
+  font-family: var(--font-titulo);
+  letter-spacing: var(--titular-tracking, -0.035em);
+  font-weight: 600;
+  text-wrap: balance;
+}
+
+/* ---------- Temas de la web pública (Mi sitio → Tema) ---------- */
+@font-face {
+  font-family: "Clasica Serif";
+  src: url("/fonts/clasica-serif.woff") format("woff");
+  font-weight: 400 700;
+  font-display: swap;
+}
+.tema-claro, .tema-oscuro, .tema-clasico { background: var(--color-hueso); color: var(--color-tinta); }
+.tema-oscuro {
+  color-scheme: dark;
+  --color-hueso: #0f0f0e;
+  --color-hueso-2: #1e1e1c;
+  --color-tarjeta: #181817;
+  --color-tinta: #f5f5f0;
+  --color-tinta-2: #d4d4cc;
+  --color-tinta-3: #a3a39b;
+  --color-gris: #6b6b66;
+  --color-linea: #2c2c29;
+  --color-ok: #6fc79a;
+  --color-ok-suave: #1b2a22;
+  --color-mal: #ef9a9a;
+  --color-mal-suave: #2e1c1c;
+  --shadow-card: 0 1px 2px rgb(0 0 0 / 0.3);
+}
+.tema-clasico {
+  --color-hueso: #f7f2e9;
+  --color-hueso-2: #ede6d8;
+  --color-tarjeta: #fffdf8;
+  --color-linea: #e2d9c8;
+  --color-tinta: #1d1a16;
+  --color-tinta-2: #453f36;
+  --color-tinta-3: #6f675b;
+  --font-titulo: "Clasica Serif", ui-serif, Georgia, "Times New Roman", serif;
+  --titular-tracking: -0.015em;
 }
 
 /* Entrada escalonada: poner --i en cada hijo */
