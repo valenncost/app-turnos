@@ -1,0 +1,9 @@
+{
+  "name": "Turnos",
+  "short_name": "Turnos",
+  "start_url": "/panel/",
+  "display": "standalone",
+  "background_color": "#f5f5f0",
+  "theme_color": "#f5f5f0",
+  "icons": [{ "src": "/icon.svg", "sizes": "any", "type": "image/svg+xml" }]
+}
