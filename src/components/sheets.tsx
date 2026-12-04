@@ -1,41 +1,46 @@
 "use client";
 import { useEffect, useMemo, useState } from "react";
+import Link from "next/link";
 import { toast } from "sonner";
-import { Search, UserPlus } from "lucide-react";
+import { Check, ChevronRight, MessageCircle, Search } from "lucide-react";
 import { supabase, errorMsg } from "@/lib/supabase";
-import { duration, money, toISO, timeOf, STATUS_LABEL } from "@/lib/format";
+import { duration, money, toISO, timeOf, dayLong, waLink } from "@/lib/format";
 import type { Appointment, Client, Professional, Service } from "@/lib/data";
-import { Button, Chip, Field, Input, Sheet, cx } from "./ui";
+import { Avatar, Button, Chip, Field, Input, MoneyInput, Segmented, Sheet, StatusPill, btnBase, btnSize, btnVariant, cx, useLast } from "./ui";
+
+const Label = ({ children }: { children: React.ReactNode }) => <p className="text-[13px] font-medium text-tinta-2 mb-2">{children}</p>;
 
 /* ---------- Nuevo turno ---------- */
 export function NewAppointmentSheet({ open, onClose, businessId, professionals, services, defaultDate, onSaved }: {
   open: boolean; onClose: () => void; businessId: string; professionals: Professional[]; services: Service[]; defaultDate: string; onSaved: () => void;
 }) {
   const activos = services.filter((s) => s.active);
+  const pros = professionals.filter((p) => p.active);
   const [serviceId, setServiceId] = useState("");
   const [proId, setProId] = useState("");
   const [date, setDate] = useState(defaultDate);
   const [time, setTime] = useState("10:00");
+  const [modo, setModo] = useState<"buscar" | "nuevo" | "ocasional">("buscar");
   const [q, setQ] = useState("");
-  const [clients, setClients] = useState<Client[]>([]);
+  const [clients, setClients] = useState<Client[] | null>(null);
   const [client, setClient] = useState<Client | null>(null);
   const [nuevoNombre, setNuevoNombre] = useState("");
   const [nuevoTel, setNuevoTel] = useState("");
-  const [ocasional, setOcasional] = useState(false);
   const [saving, setSaving] = useState(false);
 
   useEffect(() => {
     if (!open) return;
-    setDate(defaultDate); setServiceId(activos[0]?.id ?? ""); setProId(professionals[0]?.id ?? "");
-    setClient(null); setQ(""); setNuevoNombre(""); setNuevoTel(""); setOcasional(false);
+    setDate(defaultDate); setServiceId(activos[0]?.id ?? ""); setProId(pros[0]?.id ?? "");
+    setClient(null); setQ(""); setNuevoNombre(""); setNuevoTel(""); setModo("buscar");
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [open]);
 
   useEffect(() => {
     if (!open) return;
     const t = setTimeout(async () => {
-      let qb = supabase.from("clients").select("*").eq("business_id", businessId).order("name").limit(6);
-      if (q.trim()) qb = qb.or(`name.ilike.%${q.trim()}%,phone.ilike.%${q.trim()}%`);
+      let qb = supabase.from("clients").select("*").eq("business_id", businessId).order("name").limit(5);
+      const term = q.trim().replace(/[%,()]/g, "");
+      if (term) qb = qb.or(`name.ilike.%${term}%,phone.ilike.%${term}%`);
       const { data } = await qb;
       setClients((data ?? []) as Client[]);
     }, 200);
@@ -43,25 +48,25 @@ export function NewAppointmentSheet({ open, onClose, businessId, professionals, 
   }, [q, open, businessId]);
 
   const svc = activos.find((s) => s.id === serviceId);
+  const listo = Boolean(svc && proId && date && time && (modo === "ocasional" || (modo === "buscar" && client) || (modo === "nuevo" && nuevoNombre.trim().length >= 2)));
 
   async function guardar() {
     if (!svc) return toast.error("Elegí un servicio");
     setSaving(true);
     try {
-      let clientId = client?.id ?? null;
-      if (!clientId && !ocasional && nuevoNombre.trim()) {
+      let clientId = modo === "buscar" ? client?.id ?? null : null;
+      if (modo === "nuevo") {
         const { data, error } = await supabase.from("clients")
           .insert({ business_id: businessId, name: nuevoNombre.trim(), phone: nuevoTel.trim() || null }).select("id").single();
         if (error) throw error;
         clientId = data.id;
       }
-      if (!clientId && !ocasional) throw new Error("Elegí un cliente o marcá 'Ocasional'");
       const start = toISO(date, time);
       const end = new Date(new Date(start).getTime() + svc.duration_min * 60000).toISOString();
       const { error } = await supabase.from("appointments").insert({
         business_id: businessId, professional_id: proId, service_id: svc.id, client_id: clientId,
         service_name: svc.name, price: svc.price, starts_at: start, ends_at: end, status: "confirmado", source: "panel",
-        notes: ocasional ? "Cliente ocasional" : null,
+        notes: modo === "ocasional" ? "Cliente ocasional" : null,
       });
       if (error) throw error;
       toast.success("Turno agendado");
@@ -69,62 +74,86 @@ export function NewAppointmentSheet({ open, onClose, businessId, professionals, 
     } catch (e) { toast.error(errorMsg(e)); } finally { setSaving(false); }
   }
 
+  const sinServicios = activos.length === 0;
   return (
-    <Sheet open={open} onClose={onClose} title="Nuevo turno">
-      <div className="space-y-5">
-        <div>
-          <p className="text-[13px] font-medium text-tinta-2 mb-2">Servicio</p>
-          <div className="flex flex-wrap gap-2">
-            {activos.map((s) => <Chip key={s.id} active={serviceId === s.id} onClick={() => setServiceId(s.id)}>{s.name}</Chip>)}
-          </div>
-          {svc && <p className="text-[13px] text-gris mt-2 num">{duration(svc.duration_min)} · {money(svc.price)}</p>}
+    <Sheet open={open} onClose={onClose} title="Nuevo turno"
+      footer={sinServicios ? undefined : (
+        <Button size="lg" className="w-full" loading={saving} disabled={!listo} onClick={guardar}>
+          Agendar{svc ? <span className="num opacity-60 font-medium">· {time} · {money(svc.price)}</span> : null}
+        </Button>
+      )}>
+      {sinServicios ? (
+        <div className="text-center py-6">
+          <p className="font-semibold">Primero cargá un servicio</p>
+          <p className="text-[14px] text-tinta-3 mt-1 mb-5">Para agendar un turno necesitás al menos un servicio activo.</p>
+          <Link href="/panel/ajustes/" className={cx(btnBase, btnSize.md, btnVariant.primario)}>Ir a Ajustes</Link>
         </div>
-        {professionals.length > 1 && (
+      ) : (
+        <div className="space-y-6">
           <div>
-            <p className="text-[13px] font-medium text-tinta-2 mb-2">Con quién</p>
+            <Label>Servicio</Label>
             <div className="flex flex-wrap gap-2">
-              {professionals.filter((p) => p.active).map((p) => <Chip key={p.id} active={proId === p.id} onClick={() => setProId(p.id)}>{p.name}</Chip>)}
+              {activos.map((s) => <Chip key={s.id} active={serviceId === s.id} onClick={() => setServiceId(s.id)}>{s.name}</Chip>)}
             </div>
+            {svc && <p className="text-[13px] text-tinta-3 mt-2.5 num">Dura {duration(svc.duration_min)} · {money(svc.price)}</p>}
           </div>
-        )}
-        <div className="grid grid-cols-2 gap-3">
-          <Field label="Día"><Input type="date" value={date} onChange={(e) => setDate(e.target.value)} /></Field>
-          <Field label="Hora"><Input type="time" step={300} value={time} onChange={(e) => setTime(e.target.value)} /></Field>
-        </div>
-        <div>
-          <div className="flex items-center justify-between mb-2">
-            <p className="text-[13px] font-medium text-tinta-2">Cliente</p>
-            <button onClick={() => { setOcasional(!ocasional); setClient(null); }}
-              className={cx("text-[13px] font-medium px-3 h-8 rounded-full border", ocasional ? "bg-tinta text-white border-tinta" : "border-linea bg-white")}>
-              Ocasional
-            </button>
-          </div>
-          {!ocasional && (client ? (
-            <div className="flex items-center justify-between bg-white border border-tinta rounded-xl px-4 h-12">
-              <span className="font-medium">{client.name}</span>
-              <button className="text-[13px] text-tinta-2 underline" onClick={() => setClient(null)}>Cambiar</button>
-            </div>
-          ) : (
-            <div className="space-y-2">
-              <div className="relative">
-                <Search className="size-4 text-gris absolute left-4 top-4" />
-                <Input className="pl-10" value={q} onChange={(e) => setQ(e.target.value)} placeholder="Buscar por nombre o teléfono" />
+          {pros.length > 1 && (
+            <div>
+              <Label>Con quién</Label>
+              <div className="flex flex-wrap gap-2">
+                {pros.map((p) => <Chip key={p.id} active={proId === p.id} onClick={() => setProId(p.id)}>{p.name}</Chip>)}
               </div>
-              {clients.map((c) => (
-                <button key={c.id} onClick={() => setClient(c)} className="w-full text-left px-4 py-3 bg-white border border-linea rounded-xl">
-                  <span className="font-medium">{c.name}</span>{c.phone && <span className="text-gris text-[13px]"> · {c.phone}</span>}
-                </button>
+            </div>
+          )}
+          <div className="grid grid-cols-2 gap-3">
+            <Field label="Día"><Input type="date" value={date} onChange={(e) => setDate(e.target.value)} /></Field>
+            <Field label="Hora"><Input type="time" step={300} value={time} onChange={(e) => setTime(e.target.value)} className="num" /></Field>
+          </div>
+          <div>
+            <Label>Cliente</Label>
+            <Segmented label="Tipo de cliente" value={modo} onChange={(m) => { setModo(m); setClient(null); }}
+              options={[{ value: "buscar", label: "De tu base" }, { value: "nuevo", label: "Nuevo" }, { value: "ocasional", label: "Sin datos" }]} />
+            <div className="mt-3">
+              {modo === "buscar" && (client ? (
+                <div className="flex items-center gap-3 bg-white border border-tinta rounded-[var(--radius-control)] pl-3 pr-2 h-[60px] animate-aparece">
+                  <Avatar name={client.name} size={36} />
+                  <span className="flex-1 min-w-0"><span className="block font-medium truncate">{client.name}</span>{client.phone && <span className="block text-[13px] text-tinta-3 num">{client.phone}</span>}</span>
+                  <Button variant="fantasma" size="sm" onClick={() => setClient(null)}>Cambiar</Button>
+                </div>
+              ) : (
+                <div className="space-y-2">
+                  <div className="relative">
+                    <Search className="size-[18px] text-tinta-3 absolute left-4 top-[17px] pointer-events-none" />
+                    <Input className="pl-11" value={q} onChange={(e) => setQ(e.target.value)} placeholder="Nombre o teléfono" aria-label="Buscar cliente" />
+                  </div>
+                  {clients?.map((c) => (
+                    <button key={c.id} type="button" onClick={() => setClient(c)}
+                      className="w-full flex items-center gap-3 text-left pl-3 pr-4 h-14 bg-white border border-linea rounded-[var(--radius-control)] transition-[border-color,transform] duration-150 hover:border-gris active:scale-[0.99]">
+                      <Avatar name={c.name} size={32} />
+                      <span className="flex-1 font-medium truncate">{c.name}</span>
+                      {c.phone && <span className="text-tinta-3 text-[13px] num">{c.phone}</span>}
+                    </button>
+                  ))}
+                  {clients?.length === 0 && (
+                    <p className="text-[14px] text-tinta-3 py-2">
+                      {q.trim() ? "No hay nadie con ese nombre. " : "Todavía no tenés clientes cargados. "}
+                      <button type="button" className="font-medium text-tinta underline underline-offset-4" onClick={() => { setModo("nuevo"); setNuevoNombre(q.trim()); }}>Cargalo como nuevo</button>
+                    </p>
+                  )}
+                </div>
               ))}
-              <div className="bg-white border border-dashed border-linea rounded-xl p-3 space-y-2">
-                <p className="text-[13px] font-medium flex items-center gap-2"><UserPlus className="size-4" /> Cliente nuevo</p>
-                <Input value={nuevoNombre} onChange={(e) => setNuevoNombre(e.target.value)} placeholder="Nombre" />
-                <Input inputMode="tel" value={nuevoTel} onChange={(e) => setNuevoTel(e.target.value)} placeholder="Teléfono (opcional)" />
-              </div>
+              {modo === "nuevo" && (
+                <div className="space-y-2 animate-aparece">
+                  <Input value={nuevoNombre} onChange={(e) => setNuevoNombre(e.target.value)} placeholder="Nombre y apellido" aria-label="Nombre del cliente" autoComplete="off" />
+                  <Input inputMode="tel" value={nuevoTel} onChange={(e) => setNuevoTel(e.target.value)} placeholder="Celular (opcional)" aria-label="Celular del cliente" autoComplete="off" />
+                  <p className="text-[13px] text-tinta-3">Queda guardado en Clientes con su historial.</p>
+                </div>
+              )}
+              {modo === "ocasional" && <p className="text-[14px] text-tinta-3 animate-aparece">Para alguien de paso: el turno se agenda sin guardar sus datos.</p>}
             </div>
-          ))}
+          </div>
         </div>
-        <Button size="lg" className="w-full" loading={saving} onClick={guardar}>Agendar turno</Button>
-      </div>
+      )}
     </Sheet>
   );
 }
@@ -136,10 +165,13 @@ export function BlockSheet({ open, onClose, businessId, defaultDate, onSaved }: 
   const [date, setDate] = useState(defaultDate);
   const [desde, setDesde] = useState("13:00");
   const [hasta, setHasta] = useState("14:00");
-  const [todoElDia, setTodoElDia] = useState(false);
+  const [tipo, setTipo] = useState<"rango" | "dia">("rango");
   const [motivo, setMotivo] = useState("");
   const [saving, setSaving] = useState(false);
-  useEffect(() => { if (open) setDate(defaultDate); }, [open, defaultDate]);
+  useEffect(() => { if (open) { setDate(defaultDate); setMotivo(""); setTipo("rango"); } }, [open, defaultDate]);
+
+  const todoElDia = tipo === "dia";
+  const mal = !todoElDia && hasta <= desde;
 
   async function guardar() {
     setSaving(true);
@@ -155,28 +187,25 @@ export function BlockSheet({ open, onClose, businessId, defaultDate, onSaved }: 
   }
 
   return (
-    <Sheet open={open} onClose={onClose} title="Bloquear horario">
-      <div className="space-y-4">
+    <Sheet open={open} onClose={onClose} title="Bloquear horario"
+      footer={<Button size="lg" className="w-full" loading={saving} disabled={mal || !date} onClick={guardar}>Bloquear</Button>}>
+      <div className="space-y-5">
+        <p className="text-[14px] text-tinta-3 -mt-1">En ese horario nadie va a poder reservar desde tu link.</p>
         <Field label="Día"><Input type="date" value={date} onChange={(e) => setDate(e.target.value)} /></Field>
-        <div className="flex gap-2">
-          <Chip active={!todoElDia} onClick={() => setTodoElDia(false)}>Un rango</Chip>
-          <Chip active={todoElDia} onClick={() => setTodoElDia(true)}>Todo el día</Chip>
-        </div>
+        <Segmented label="Cuánto bloquear" value={tipo} onChange={setTipo} options={[{ value: "rango", label: "Un rato" }, { value: "dia", label: "Todo el día" }]} />
         {!todoElDia && (
           <div className="grid grid-cols-2 gap-3">
-            <Field label="Desde"><Input type="time" value={desde} onChange={(e) => setDesde(e.target.value)} /></Field>
-            <Field label="Hasta"><Input type="time" value={hasta} onChange={(e) => setHasta(e.target.value)} /></Field>
+            <Field label="Desde"><Input type="time" className="num" value={desde} onChange={(e) => setDesde(e.target.value)} /></Field>
+            <Field label="Hasta" error={mal ? "Tiene que ser después" : null}><Input type="time" className="num" value={hasta} onChange={(e) => setHasta(e.target.value)} /></Field>
           </div>
         )}
-        <Field label="Motivo (opcional)"><Input value={motivo} onChange={(e) => setMotivo(e.target.value)} placeholder="Almuerzo, trámite…" /></Field>
-        <p className="text-[13px] text-gris">En ese horario no se va a poder reservar desde la web.</p>
-        <Button size="lg" className="w-full" loading={saving} onClick={guardar}>Bloquear</Button>
+        <Field label="Motivo (opcional)"><Input value={motivo} onChange={(e) => setMotivo(e.target.value)} placeholder="Almuerzo, trámite, feriado…" /></Field>
       </div>
     </Sheet>
   );
 }
 
-/* ---------- Cobrar (turno o deuda) ---------- */
+/* ---------- Cobrar (turno, deuda o cobro suelto) ---------- */
 export function CobrarSheet({ open, onClose, businessId, appointment, clientId, suggested, title, onSaved }: {
   open: boolean; onClose: () => void; businessId: string; appointment?: Appointment | null; clientId?: string | null;
   suggested: number; title: string; onSaved: () => void;
@@ -184,83 +213,88 @@ export function CobrarSheet({ open, onClose, businessId, appointment, clientId, 
   const [metodo, setMetodo] = useState<"efectivo" | "transferencia" | "mixto">("efectivo");
   const [monto, setMonto] = useState(0);
   const [efectivo, setEfectivo] = useState(0);
-  const [saving, setSaving] = useState(false);
-  useEffect(() => { if (open) { setMonto(suggested); setEfectivo(suggested); setMetodo("efectivo"); } }, [open, suggested]);
+  const [concepto, setConcepto] = useState("");
+  const [saving, setSaving] = useState<"cobrar" | "deuda" | null>(null);
+  const appt = useLast(appointment);
+  useEffect(() => { if (open) { setMonto(suggested); setEfectivo(Math.round(suggested / 2)); setMetodo("efectivo"); setConcepto(""); } }, [open, suggested]);
 
+  const a = appointment === undefined ? null : appt;
   const cash = metodo === "efectivo" ? monto : metodo === "mixto" ? Math.min(efectivo, monto) : 0;
   const transfer = monto - cash;
+  const suelto = !a && !clientId;
 
   async function guardar(dejarDeuda = false) {
-    setSaving(true);
+    setSaving(dejarDeuda ? "deuda" : "cobrar");
     try {
-      if (appointment) {
-        const { error } = await supabase.from("appointments").update({ status: "completado" }).eq("id", appointment.id);
+      if (a) {
+        const { error } = await supabase.from("appointments").update({ status: "completado" }).eq("id", a.id);
         if (error) throw error;
       }
       if (!dejarDeuda && monto > 0) {
         const { error } = await supabase.from("payments").insert({
-          business_id: businessId, appointment_id: appointment?.id ?? null, client_id: appointment?.client_id ?? clientId ?? null,
+          business_id: businessId, appointment_id: a?.id ?? null, client_id: a?.client_id ?? clientId ?? null,
           method: metodo, cash_amount: cash, transfer_amount: transfer,
-          concept: appointment ? appointment.service_name : "Pago de deuda",
+          concept: a ? a.service_name : suelto ? concepto.trim() || "Cobro suelto" : "Pago de deuda",
         });
         if (error) throw error;
       }
-      toast.success(dejarDeuda ? "Quedó como deuda en la ficha del cliente" : `Cobrado ${money(monto)}`);
+      toast.success(dejarDeuda ? "Quedó anotado como deuda" : `Cobraste ${money(monto)}`);
       onSaved(); onClose();
-    } catch (e) { toast.error(errorMsg(e)); } finally { setSaving(false); }
+    } catch (e) { toast.error(errorMsg(e)); } finally { setSaving(null); }
   }
 
-  const tieneCliente = Boolean(appointment?.client_id);
   return (
-    <Sheet open={open} onClose={onClose} title={title}>
-      <div className="space-y-5">
-        {appointment && (
-          <div className="bg-white border border-linea rounded-2xl p-4">
-            <p className="font-medium">{appointment.service_name}</p>
-            <p className="text-[13px] text-gris">{appointment.clients?.name ?? "Cliente ocasional"} · {timeOf(appointment.starts_at)}</p>
-          </div>
-        )}
-        <Field label="Monto">
-          <Input inputMode="numeric" className="num text-[22px] font-semibold h-14" value={monto ? money(monto) : ""}
-            onChange={(e) => setMonto(Number(e.target.value.replace(/\D/g, "")))} placeholder="$0" />
-        </Field>
-        <div className="flex gap-2">
-          {(["efectivo", "transferencia", "mixto"] as const).map((m) => (
-            <Chip key={m} active={metodo === m} onClick={() => setMetodo(m)}>{m[0].toUpperCase() + m.slice(1)}</Chip>
-          ))}
-        </div>
-        {metodo === "mixto" && (
-          <div className="grid grid-cols-2 gap-3">
-            <Field label="En efectivo"><Input inputMode="numeric" className="num" value={efectivo || ""} onChange={(e) => setEfectivo(Number(e.target.value.replace(/\D/g, "")))} /></Field>
-            <Field label="Por transferencia"><Input disabled className="num" value={money(transfer)} /></Field>
-          </div>
-        )}
-        <Button size="lg" className="w-full" loading={saving} disabled={monto <= 0} onClick={() => guardar(false)}>Cobrar {money(monto)}</Button>
-        {appointment && tieneCliente && (
-          <Button variant="secundario" className="w-full" disabled={saving} onClick={() => guardar(true)}>
-            No pagó ahora: dejar como deuda
+    <Sheet open={open} onClose={onClose} title={title}
+      footer={<>
+        <Button size="lg" variant="acento" className="w-full" loading={saving === "cobrar"} disabled={monto <= 0 || saving === "deuda"} onClick={() => guardar(false)}>
+          Cobrar <span className="num">{money(monto)}</span>
+        </Button>
+        {a?.client_id && (
+          <Button variant="fantasma" className="w-full" loading={saving === "deuda"} disabled={saving === "cobrar"} onClick={() => guardar(true)}>
+            No pagó: anotar como deuda
           </Button>
         )}
+      </>}>
+      <div className="space-y-5">
+        {a && (
+          <div className="flex items-center gap-3 bg-white border border-linea rounded-2xl p-3.5">
+            <Avatar name={a.clients?.name ?? "?"} size={40} />
+            <div className="min-w-0">
+              <p className="font-medium truncate">{a.clients?.name ?? "Cliente ocasional"}</p>
+              <p className="text-[13px] text-tinta-3 truncate num">{a.service_name} · {timeOf(a.starts_at)}</p>
+            </div>
+          </div>
+        )}
+        <label className="block text-center py-3">
+          <span className="eyebrow block mb-1">Monto</span>
+          <MoneyInput value={monto} onChange={setMonto} autoComplete="off"
+            className="!h-[68px] !text-[44px] font-semibold tracking-[-0.04em] text-center !bg-transparent !border-0 !shadow-none !px-0 caret-acento" />
+        </label>
+        <Segmented label="Forma de pago" value={metodo} onChange={setMetodo}
+          options={[{ value: "efectivo", label: "Efectivo" }, { value: "transferencia", label: "Transferencia" }, { value: "mixto", label: "Mixto" }]} />
+        {metodo === "mixto" && (
+          <div className="grid grid-cols-2 gap-3 animate-aparece">
+            <Field label="En efectivo"><MoneyInput value={efectivo} onChange={(n) => setEfectivo(Math.min(n, monto))} /></Field>
+            <Field label="Por transferencia"><Input disabled className="num" value={money(transfer)} readOnly /></Field>
+          </div>
+        )}
+        {suelto && <Field label="Concepto (opcional)"><Input value={concepto} onChange={(e) => setConcepto(e.target.value)} placeholder="Venta de producto, seña…" /></Field>}
       </div>
     </Sheet>
   );
 }
 
 /* ---------- Detalle de turno ---------- */
+const TOAST: Record<string, string> = { confirmado: "Turno confirmado", no_asistio: "Anotado: no vino", cancelado: "Turno cancelado" };
+
 export function AppointmentSheet({ appointment, onClose, onCobrar, onSaved }: {
   appointment: Appointment | null; onClose: () => void; onCobrar: (a: Appointment) => void; onSaved: () => void;
 }) {
   const [saving, setSaving] = useState<string | null>(null);
-  const a = appointment;
-  const acciones = useMemo(() => {
-    if (!a) return [];
-    if (a.status === "cancelado" || a.status === "completado") return [];
-    return [
-      ...(a.status === "reservado" ? [{ s: "confirmado", l: "Confirmar" }] : []),
-      { s: "no_asistio", l: "No vino" },
-      { s: "cancelado", l: "Cancelar turno" },
-    ];
-  }, [a]);
+  const [confirmar, setConfirmar] = useState(false);
+  const a = useLast(appointment);
+  useEffect(() => { if (appointment) setConfirmar(false); }, [appointment]);
+  const abierto = useMemo(() => Boolean(a && a.status !== "cancelado" && a.status !== "completado" && a.status !== "no_asistio"), [a]);
   if (!a) return null;
 
   async function cambiar(s: string) {
@@ -268,30 +302,87 @@ export function AppointmentSheet({ appointment, onClose, onCobrar, onSaved }: {
     const { error } = await supabase.from("appointments").update({ status: s }).eq("id", a!.id);
     setSaving(null);
     if (error) return toast.error(errorMsg(error));
-    toast.success(STATUS_LABEL[s]); onSaved(); onClose();
+    toast.success(TOAST[s] ?? "Guardado"); onSaved(); onClose();
   }
 
-  const wa = a.clients?.phone ? `https://wa.me/${a.clients.phone.replace(/\D/g, "").replace(/^0/, "549")}` : null;
+  const wa = waLink(a.clients?.phone);
   return (
-    <Sheet open={!!a} onClose={onClose} title={a.service_name}>
-      <div className="space-y-4">
-        <div className="bg-white border border-linea rounded-2xl p-4 space-y-1">
-          <p className="num text-[22px] font-semibold">{timeOf(a.starts_at)} – {timeOf(a.ends_at)}</p>
-          <p className="text-tinta-2">{a.clients?.name ?? "Cliente ocasional"}{a.professionals?.name ? ` · con ${a.professionals.name}` : ""}</p>
-          <p className="text-tinta-2 num">{money(a.price)} · {STATUS_LABEL[a.status]}{a.source === "web" ? " · reservó por la web" : ""}</p>
-          {a.notes && <p className="text-[14px] text-gris pt-1">{a.notes}</p>}
+    <Sheet open={!!appointment} onClose={onClose} title={a.service_name}
+      footer={abierto ? (confirmar ? (
+        <div className="space-y-3">
+          <p className="text-center font-medium">¿Cancelás este turno?</p>
+          <div className="grid grid-cols-2 gap-2">
+            <Button variant="secundario" onClick={() => setConfirmar(false)}>No, dejarlo</Button>
+            <Button variant="peligro" loading={saving === "cancelado"} onClick={() => cambiar("cancelado")}>Sí, cancelar</Button>
+          </div>
         </div>
-        {a.status !== "cancelado" && a.status !== "completado" && (
-          <Button size="lg" className="w-full" onClick={() => onCobrar(a)}>Cobrar</Button>
+      ) : (
+        <>
+          <Button size="lg" variant="acento" className="w-full" onClick={() => onCobrar(a)}>Cobrar <span className="num">{money(a.price)}</span></Button>
+          <div className="grid grid-cols-2 gap-2">
+            {a.status === "reservado"
+              ? <Button variant="secundario" loading={saving === "confirmado"} onClick={() => cambiar("confirmado")}><Check className="size-4" /> Confirmar</Button>
+              : <Button variant="secundario" loading={saving === "no_asistio"} onClick={() => cambiar("no_asistio")}>No vino</Button>}
+            <Button variant="fantasma" className="text-mal" onClick={() => setConfirmar(true)}>Cancelar turno</Button>
+          </div>
+        </>
+      )) : undefined}>
+      <div className="space-y-3">
+        <div className="bg-white border border-linea rounded-[var(--radius-card)] p-5">
+          <div className="flex items-center justify-between gap-3">
+            <p className="text-[13px] text-tinta-3 first-letter:uppercase">{dayLong(a.starts_at)}</p>
+            <StatusPill status={a.status} />
+          </div>
+          <p className="num text-[36px] font-semibold tracking-[-0.04em] leading-none mt-2 whitespace-nowrap">{timeOf(a.starts_at)}<span className="text-gris font-medium"> – {timeOf(a.ends_at)}</span></p>
+          <dl className="mt-4 pt-4 border-t border-linea grid grid-cols-2 gap-y-3 text-[14px]">
+            <div><dt className="text-tinta-3 text-[12px]">Precio</dt><dd className="num font-semibold text-[16px]">{money(a.price)}</dd></div>
+            <div><dt className="text-tinta-3 text-[12px]">Origen</dt><dd className="font-medium text-[16px]">{a.source === "web" ? "Reservó online" : "Cargado a mano"}</dd></div>
+            {a.professionals?.name && <div><dt className="text-tinta-3 text-[12px]">Atiende</dt><dd className="font-medium text-[16px]">{a.professionals.name}</dd></div>}
+          </dl>
+          {a.notes && <p className="text-[14px] text-tinta-2 mt-4 p-3 rounded-xl bg-hueso">“{a.notes}”</p>}
+        </div>
+
+        {a.client_id ? (
+          <Link href={`/panel/clientes/?id=${a.client_id}`} className="flex items-center gap-3 bg-white border border-linea rounded-[var(--radius-card)] p-4 min-h-[68px] transition-colors hover:border-gris">
+            <Avatar name={a.clients?.name ?? "?"} size={40} />
+            <span className="flex-1 min-w-0">
+              <span className="block font-medium truncate">{a.clients?.name ?? "Cliente"}</span>
+              <span className="block text-[13px] text-tinta-3 num">{a.clients?.phone ?? "Ver ficha"}</span>
+            </span>
+            <ChevronRight className="size-5 text-gris" />
+          </Link>
+        ) : (
+          <div className="flex items-center gap-3 bg-white border border-linea rounded-[var(--radius-card)] p-4">
+            <Avatar name="?" size={40} /><span className="font-medium">Cliente ocasional</span>
+          </div>
         )}
-        {wa && <a href={wa} target="_blank" rel="noreferrer" className="flex h-11 items-center justify-center rounded-full bg-white border border-linea font-medium">Escribirle por WhatsApp</a>}
-        <div className="grid grid-cols-2 gap-2">
-          {acciones.map((x) => (
-            <Button key={x.s} variant={x.s === "cancelado" ? "peligro" : "secundario"} loading={saving === x.s} onClick={() => cambiar(x.s)}>{x.l}</Button>
-          ))}
-        </div>
+        {wa && (
+          <a href={wa} target="_blank" rel="noreferrer" className={cx(btnBase, btnSize.md, btnVariant.secundario, "w-full")}>
+            <MessageCircle className="size-4" /> Escribirle por WhatsApp
+          </a>
+        )}
       </div>
     </Sheet>
+  );
+}
+
+/* ---------- Fila de turno (Inicio y Agenda) ---------- */
+export function TurnoRow({ t, onClick, sub }: { t: Appointment; onClick: () => void; sub?: string }) {
+  return (
+    <button type="button" onClick={onClick}
+      className={cx("w-full flex items-center gap-3 px-4 min-h-[76px] py-3 text-left transition-colors duration-150 hover:bg-hueso/60 active:bg-hueso first:rounded-t-[21px] last:rounded-b-[21px]",
+        (t.status === "cancelado" || t.status === "no_asistio") && "opacity-55")}>
+      <span className="w-12 shrink-0">
+        <span className="num block font-semibold text-[17px] tracking-[-0.02em]">{timeOf(t.starts_at)}</span>
+        <span className="num block text-[12px] text-tinta-3">{timeOf(t.ends_at)}</span>
+      </span>
+      <span className="w-px self-stretch bg-linea" aria-hidden />
+      <span className="flex-1 min-w-0">
+        <span className="block font-medium truncate">{t.clients?.name ?? "Cliente ocasional"}</span>
+        <span className="block text-[13px] text-tinta-3 truncate">{sub ?? t.service_name}</span>
+      </span>
+      <StatusPill status={t.status} />
+    </button>
   );
 }
 

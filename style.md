@@ -1,0 +1,107 @@
+# style.md — sistema visual
+
+Vibra: app fintech/tech prolija (Lemon, Ztar, Revolut). Mucho aire, números grandes, superficies
+claras sobre hueso, una tarjeta oscura por pantalla para la cifra que importa, e íconos 3D para darle onda.
+Mobile-first (390 px); en escritorio el panel suma barra lateral.
+
+Los tokens viven en `src/app/globals.css` (`@theme`) y los componentes en `src/components/ui.tsx`.
+Si algo no está acá, no se inventa en la pantalla: se suma al sistema.
+
+## Color
+
+| Token | Valor | Uso |
+|---|---|---|
+| `hueso` | #F5F5F0 | Fondo de la app y de las hojas |
+| `hueso-2` | #ECECE5 | Fondos hundidos: segmentados, skeletons, hover |
+| `tinta` | #121212 | Texto, botón primario, selección |
+| `tinta-2` | #3A3A38 | Texto secundario, labels |
+| `tinta-3` | #6B6B66 | Texto de apoyo (cumple contraste AA sobre hueso y blanco) |
+| `gris` | #A3A3A3 | Solo decorativo: placeholders, chevrons, bordes en hover. Nunca texto que haya que leer |
+| `linea` | #E4E4DC | Bordes y divisores |
+| `acento` | #FF6A13 | Acento. Ver reglas abajo |
+| `ok` / `alerta` / `mal` (+ `-suave`) | — | Estados: confirmado / a confirmar y deuda / cancelado y errores |
+
+Reglas del naranja:
+- Nunca de fondo dominante. Aparece en: el punto de la marca, la barra de avance, el check de selección,
+  el punto de "hoy", y **un solo** botón por flujo (el paso que cierra: "Probalo gratis", "Crear mi agenda",
+  "Confirmar turno", "Cobrar").
+- Sobre naranja el texto va en `tinta` (no blanco: no llega a contraste).
+- La tarjeta oscura (`tarjeta-tinta`) lleva un resplandor naranja muy suave en una esquina. Nada más.
+
+## Tipografía
+
+Geist Sans. Jerarquía por tamaño y peso, no por color.
+
+| Clase | Tamaño | Uso |
+|---|---|---|
+| `eyebrow` | 12 px, 600, mayúsculas, tracking .12em | Etiqueta arriba del título ("Paso 1 de 5", "Cobros") |
+| `titulo` | 30 px, 600, tracking -0.035em | Un título por pantalla |
+| `subtitulo` | 17 px, 600 | Título de sección |
+| cuerpo | 16 px | Texto e inputs (16 px evita el zoom en iPhone) |
+| apoyo | 13–14 px, `tinta-3` | Ayudas, metadatos |
+| hero | 46–68 px, tracking -0.05em | Solo landing |
+
+Números: siempre con `num` (tabulares). Las cifras grandes usan `<Money>`: el `$` va más chico y apagado,
+el número a 44–48 px con tracking -0.04em. Horas en listas: 17 px semibold.
+
+## Espaciado y forma
+
+- Base 4 px. Margen de pantalla 20 px. Entre bloques 20 px (`space-y-5`); entre secciones grandes 36 px.
+- Radios: tarjetas 22 px (`--radius-card`), controles 14 px (`--radius-control`), hojas 28 px, botones y chips pastilla.
+- Bordes de 1 px en `linea`. Sombras: `shadow-card` (casi nada) en reposo, `shadow-flota` en lo que flota
+  (barra de abajo, selección, hover), `shadow-hoja` en las hojas.
+- Objetivos táctiles ≥ 44 px: botones 44 / 48 / 56 (`sm` / `md` / `lg`), inputs 52, filas de lista ≥ 68.
+- Anchos: públicas 480 px, onboarding 520 px, panel 680 px por columna (Inicio usa dos columnas en escritorio).
+
+## Componentes (`ui.tsx`)
+
+- `Button`: `primario` (tinta), `acento` (uno por flujo), `secundario` (blanco con borde), `fantasma`, `peligro`.
+  Cargando: spinner adentro sin cambiar el ancho.
+- `IconButton`: redondo de 44 px, siempre con `label`.
+- `Field` + `Input` / `MoneyInput`: label arriba, ayuda o error abajo. Foco: borde tinta + halo suave.
+- `Segmented`: para 2–3 opciones excluyentes (período, forma de pago, tipo de cliente).
+- `Chip`: opciones sueltas (servicios, profesionales).
+- `Toggle`: `role="switch"`, 52×32.
+- `Card`, `PageHeader`, `Money`, `Avatar` (iniciales con tinte según el nombre), `StatusPill` (punto + texto).
+- `Sheet`: sube desde abajo en el celu, centrada en escritorio; el botón principal va fijo en `footer`.
+- `Empty`, `FullMessage`: siempre con ícono 3D, una frase humana y, si se puede, una acción.
+- `Skeleton` / `SkeletonRows`: en cargas de contenido. Spinner solo adentro de botones.
+
+## Íconos
+
+- Interfaz: lucide, 16–20 px, trazo 1.9 (2.3 si está activo).
+- Con onda: **Fluent Emoji 3D** (MIT) en `public/rubros/`, vía `<Icon3D>`.
+  - Rubros: `rubroIcon(id)` de `src/lib/rubros.ts`. Aparecen en el onboarding, la cabecera del panel,
+    la web pública y la landing.
+  - Interfaz: mapa `ICONO` (estados vacíos, bienvenida, pasos del onboarding, accesos rápidos, secciones de Ajustes).
+  - Tamaños: 22–30 px dentro de una baldosa hueso; 40–60 px sueltos; 64–104 px como protagonista.
+  - Uno protagonista por bloque. No van como decoración repetida en cada fila de una lista larga del panel.
+
+## Estados
+
+| Estado del turno | Pastilla |
+|---|---|
+| reservado | "A confirmar" (alerta) |
+| confirmado | "Confirmado" (ok) |
+| completado | "Atendido" (neutro) |
+| no_asistio | "No vino" (neutro apagado) |
+| cancelado | "Cancelado" (mal) |
+
+- Seleccionado: borde tinta de 1.5 px (+ check naranja en tarjetas de elección). Chips y días: fondo tinta.
+- Deshabilitado: 40 % de opacidad. Error: texto `mal` sobre `mal-suave`, con `role="alert"`.
+- Foco de teclado: contorno tinta de 2 px, visible en todo.
+
+## Motion
+
+Sutil y rápido. Curva única `--ease-salida` (cubic-bezier(.22, 1, .36, 1)).
+
+- Apretar: `scale(.97)` en botones y tarjetas, `.9` en íconos y días. 150 ms.
+- Entradas: `animate-sube` (420 ms) para bloques; `escalona` + `--i` para listas de opciones; `animate-aparece` para contenido que llega.
+- Hojas: 300 ms, suben desde abajo (celu) o aparecen con leve escala (escritorio).
+- Festejo: `animate-pop` en confirmaciones. `animate-flota` solo en el ícono protagonista.
+- `prefers-reduced-motion` apaga todo.
+
+## Voz
+
+Castellano rioplatense con voseo, corto y concreto: "Elegí", "Cargá", "Te debe", "Hoy todavía no cobraste nada".
+Sin tecnicismos ni signos de más. Los errores dicen qué pasó y qué hacer.

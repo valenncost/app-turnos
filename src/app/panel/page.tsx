@@ -1,24 +1,26 @@
 "use client";
 import { useCallback, useEffect, useState } from "react";
 import Link from "next/link";
-import { CalendarDays, Copy, ExternalLink, Plus, Share2 } from "lucide-react";
+import { ArrowUpRight, ChevronRight, Copy, Plus, Share2, X } from "lucide-react";
 import { toast } from "sonner";
 import { useBusiness } from "@/lib/useBusiness";
 import { loadAppointments, loadCatalog, loadPayments, type Appointment, type Payment, type Professional, type Service } from "@/lib/data";
-import { dayRange, localDate, money, timeOf, dayLong } from "@/lib/format";
-import { Button, Card, Empty, StatusPill } from "@/components/ui";
-import { AppointmentSheet, CobrarSheet, NewAppointmentSheet } from "@/components/sheets";
+import { dayRange, localDate, money, timeOf, dayLong, plural } from "@/lib/format";
+import { ICONO, rubroIcon } from "@/lib/rubros";
+import { Button, Card, Empty, Icon3D, IconButton, Money, SkeletonRows } from "@/components/ui";
+import { AppointmentSheet, CobrarSheet, NewAppointmentSheet, TurnoRow } from "@/components/sheets";
 
 export default function Inicio() {
   const { business } = useBusiness();
   const b = business!;
   const hoy = localDate();
-  const [turnos, setTurnos] = useState<Appointment[]>([]);
+  const [turnos, setTurnos] = useState<Appointment[] | null>(null);
   const [pagos, setPagos] = useState<Payment[]>([]);
   const [cat, setCat] = useState<{ professionals: Professional[]; services: Service[] }>({ professionals: [], services: [] });
   const [nuevo, setNuevo] = useState(false);
   const [sel, setSel] = useState<Appointment | null>(null);
   const [cobrar, setCobrar] = useState<Appointment | null>(null);
+  const [bienvenida, setBienvenida] = useState(false);
 
   const load = useCallback(async () => {
     const r = dayRange(hoy);
@@ -27,65 +29,130 @@ export default function Inicio() {
   }, [b.id, hoy]);
   useEffect(() => { load(); }, [load]);
 
+  useEffect(() => {
+    const k = `bienvenida:${b.id}`;
+    try {
+      if (new URLSearchParams(window.location.search).get("bienvenida")) {
+        localStorage.setItem(k, "1");
+        window.history.replaceState(null, "", "/panel/");
+      }
+      setBienvenida(localStorage.getItem(k) === "1");
+    } catch {}
+  }, [b.id]);
+  function cerrarBienvenida() {
+    setBienvenida(false);
+    try { localStorage.removeItem(`bienvenida:${b.id}`); } catch {}
+  }
+
   const link = typeof window !== "undefined" ? `${window.location.origin}/r/${b.slug}` : "";
   const cobrado = pagos.reduce((s, p) => s + Number(p.amount), 0);
-  const activos = turnos.filter((t) => t.status !== "cancelado" && t.status !== "no_asistio");
-  const proximo = activos.find((t) => new Date(t.ends_at) > new Date() && t.status !== "completado");
+  const lista = turnos ?? [];
+  const activos = lista.filter((t) => t.status !== "cancelado" && t.status !== "no_asistio");
+  const pendientes = activos.filter((t) => t.status !== "completado");
+  const proximo = pendientes.find((t) => new Date(t.ends_at) > new Date());
+  const porCobrar = pendientes.reduce((s, t) => s + Number(t.price), 0);
 
+  async function copiar() {
+    try { await navigator.clipboard.writeText(link); toast.success("Link copiado"); }
+    catch { toast.error("No se pudo copiar. Mantené apretado el link para copiarlo"); }
+  }
   async function compartir() {
     if (navigator.share) { try { await navigator.share({ title: b.name, text: `Reservá tu turno en ${b.name}`, url: link }); } catch {} }
-    else { await navigator.clipboard.writeText(link); toast.success("Link copiado"); }
+    else copiar();
   }
 
   return (
-    <div className="space-y-6">
-      <header>
-        <p className="text-[13px] text-gris capitalize">{dayLong(new Date().toISOString())}</p>
-        <h1 className="text-[28px] font-semibold tracking-tight">{b.name}</h1>
+    <div className="space-y-5">
+      <header className="flex items-center gap-4">
+        <div className="flex-1 min-w-0">
+          <p className="eyebrow">{dayLong(new Date().toISOString())}</p>
+          <h1 className="titulo mt-1.5 truncate">{b.name}</h1>
+        </div>
+        <span className="lg:hidden size-14 rounded-[18px] bg-white border border-linea shadow-card grid place-items-center shrink-0">
+          <Icon3D src={rubroIcon(b.rubro)} size={38} />
+        </span>
       </header>
 
-      <Card className="p-5 bg-tinta border-tinta text-white">
-        <p className="text-[13px] text-white/60">Cobrado hoy</p>
-        <p className="num text-[40px] font-semibold tracking-tight leading-none mt-1">{money(cobrado)}</p>
-        <div className="grid grid-cols-2 gap-4 mt-5 pt-4 border-t border-white/10">
-          <div><p className="text-[12px] text-white/60">Turnos hoy</p><p className="num text-[20px] font-semibold">{activos.length}</p></div>
-          <div><p className="text-[12px] text-white/60">Próximo</p><p className="num text-[20px] font-semibold">{proximo ? timeOf(proximo.starts_at) : "—"}</p></div>
-        </div>
-      </Card>
+      {bienvenida && (
+        <Card className="relative p-5 pr-12 overflow-hidden animate-sube border-tinta/15">
+          <IconButton label="Cerrar bienvenida" onClick={cerrarBienvenida} className="absolute top-1.5 right-1.5"><X className="size-5" /></IconButton>
+          <div className="flex items-start gap-4">
+            <Icon3D src={ICONO.fiesta} size={60} className="animate-pop shrink-0" />
+            <div>
+              <p className="text-[20px] font-semibold tracking-[-0.025em] leading-tight">¡Listo! Tu agenda ya está activa</p>
+              <p className="text-[14px] text-tinta-3 mt-1">Ahora compartí tu link para que te empiecen a reservar.</p>
+              <div className="flex flex-wrap gap-2 mt-4">
+                <Button size="sm" variant="acento" onClick={compartir}><Share2 className="size-4" /> Compartir mi link</Button>
+                <Button size="sm" variant="secundario" onClick={() => setNuevo(true)}><Plus className="size-4" /> Cargar un turno</Button>
+              </div>
+            </div>
+          </div>
+        </Card>
+      )}
 
-      <Card className="p-4">
-        <p className="text-[13px] text-gris mb-1">Tu link de reservas</p>
-        <p className="font-medium truncate">{link.replace(/^https?:\/\//, "")}</p>
-        <div className="flex gap-2 mt-3">
-          <Button size="sm" onClick={compartir}><Share2 className="size-4" /> Compartir</Button>
-          <Button size="sm" variant="secundario" onClick={async () => { await navigator.clipboard.writeText(link); toast.success("Link copiado"); }}><Copy className="size-4" /> Copiar</Button>
-          <a href={link} target="_blank" rel="noreferrer" className="inline-flex h-9 px-3 items-center rounded-full text-tinta-2 hover:bg-hueso" aria-label="Abrir"><ExternalLink className="size-4" /></a>
-        </div>
-      </Card>
+      <div className="grid grid-cols-[minmax(0,1fr)] lg:grid-cols-[minmax(0,1fr)_minmax(0,1.1fr)] gap-5 items-start">
+        <div className="space-y-5 min-w-0">
+          <section className="tarjeta-tinta relative rounded-[var(--radius-card)] p-5 overflow-hidden" aria-label="Resumen de hoy">
+            <Icon3D src={ICONO.plata} size={84} className="absolute -top-2 -right-1 rotate-12 animate-flota" />
+            <p className="text-[13px] text-white/60">Cobrado hoy</p>
+            <Money value={cobrado} className="block text-[48px] mt-2" />
+            <dl className="grid grid-cols-3 gap-3 mt-6 pt-4 border-t border-white/10">
+              <div><dt className="text-[12px] text-white/60">Turnos hoy</dt><dd className="num text-[20px] font-semibold tracking-[-0.02em] mt-0.5">{turnos ? activos.length : "–"}</dd></div>
+              <div><dt className="text-[12px] text-white/60">Próximo</dt><dd className="num text-[20px] font-semibold tracking-[-0.02em] mt-0.5">{proximo ? timeOf(proximo.starts_at) : "–"}</dd></div>
+              <div><dt className="text-[12px] text-white/60">Por cobrar</dt><dd className="num text-[20px] font-semibold tracking-[-0.02em] mt-0.5">{turnos ? money(porCobrar) : "–"}</dd></div>
+            </dl>
+          </section>
 
-      <section>
-        <div className="flex items-center justify-between mb-3">
-          <h2 className="text-[18px] font-semibold">Hoy</h2>
-          <Button size="sm" variant="secundario" onClick={() => setNuevo(true)}><Plus className="size-4" /> Turno</Button>
-        </div>
-        {turnos.length === 0 ? (
-          <Card><Empty icon={<CalendarDays className="size-5" />} title="Sin turnos por ahora" text="Compartí tu link o cargá un turno a mano." /></Card>
-        ) : (
-          <Card className="divide-y divide-linea">
-            {turnos.map((t) => (
-              <button key={t.id} onClick={() => setSel(t)} className="w-full flex items-center gap-4 p-4 text-left">
-                <span className="num font-semibold w-12">{timeOf(t.starts_at)}</span>
-                <span className="flex-1 min-w-0">
-                  <span className="block font-medium truncate">{t.clients?.name ?? "Ocasional"}</span>
-                  <span className="block text-[13px] text-gris truncate">{t.service_name}</span>
-                </span>
-                <StatusPill status={t.status} />
-              </button>
-            ))}
+          <div className="grid grid-cols-3 gap-3">
+            {[
+              { icon: ICONO.calendario, t: "Agendar", onClick: () => setNuevo(true) },
+              { icon: ICONO.billete, t: "Cobrar", href: "/panel/cobros/" },
+              { icon: ICONO.clientes, t: "Clientes", href: "/panel/clientes/" },
+            ].map((x) => {
+              const cls = "group flex flex-col items-start gap-3 p-3.5 h-[104px] rounded-[20px] bg-white border border-linea shadow-card text-left transition-[transform,border-color,box-shadow] duration-200 ease-[var(--ease-salida)] hover:border-gris hover:shadow-flota active:scale-[0.96]";
+              const inner = <><Icon3D src={x.icon} size={40} className="transition-transform duration-300 ease-[var(--ease-salida)] group-hover:scale-110 group-hover:-rotate-6" /><span className="text-[14px] font-semibold tracking-[-0.01em]">{x.t}</span></>;
+              return x.href ? <Link key={x.t} href={x.href} className={cls}>{inner}</Link> : <button key={x.t} type="button" onClick={x.onClick} className={cls}>{inner}</button>;
+            })}
+          </div>
+
+          <Card className="p-4">
+            <div className="flex items-center gap-3">
+              <span className="size-12 rounded-2xl bg-hueso grid place-items-center shrink-0"><Icon3D src={ICONO.link} size={32} className="!drop-shadow-none" /></span>
+              <div className="min-w-0 flex-1">
+                <p className="text-[13px] text-tinta-3">Tu link de reservas</p>
+                <p className="font-semibold tracking-[-0.01em] truncate">{link.replace(/^https?:\/\//, "")}</p>
+              </div>
+              <a href={link} target="_blank" rel="noreferrer" aria-label="Abrir mi web de reservas" title="Abrir mi web de reservas"
+                className="size-11 grid place-items-center rounded-full text-tinta-2 hover:bg-hueso-2 transition-colors"><ArrowUpRight className="size-5" /></a>
+            </div>
+            <div className="grid grid-cols-2 gap-2 mt-4">
+              <Button size="sm" onClick={compartir}><Share2 className="size-4" /> Compartir</Button>
+              <Button size="sm" variant="secundario" onClick={copiar}><Copy className="size-4" /> Copiar</Button>
+            </div>
           </Card>
-        )}
-        <Link href="/panel/agenda/" className="block text-center text-[14px] text-tinta-2 mt-3 underline underline-offset-4">Ver la agenda completa</Link>
-      </section>
+        </div>
+
+        <section className="min-w-0">
+          <div className="flex items-center justify-between mb-3 min-h-11">
+            <h2 className="subtitulo">Hoy{turnos && activos.length > 0 && <span className="text-tinta-3 font-medium"> · {plural(activos.length, "turno", "turnos")}</span>}</h2>
+            <Button size="sm" variant="secundario" onClick={() => setNuevo(true)}><Plus className="size-4" /> Turno</Button>
+          </div>
+          {turnos === null ? <SkeletonRows n={4} /> : turnos.length === 0 ? (
+            <Card>
+              <Empty img={ICONO.calendario} title="Hoy no hay turnos todavía" text="Compartí tu link o cargá uno a mano.">
+                <Button size="sm" onClick={compartir}><Share2 className="size-4" /> Compartir link</Button>
+              </Empty>
+            </Card>
+          ) : (
+            <Card className="divide-y divide-linea animate-aparece">
+              {turnos.map((t) => <TurnoRow key={t.id} t={t} onClick={() => setSel(t)} />)}
+            </Card>
+          )}
+          <Link href="/panel/agenda/" className="flex items-center justify-center gap-1 min-h-11 text-[14px] font-medium text-tinta-2 mt-2 hover:text-tinta">
+            Ver la agenda completa <ChevronRight className="size-4" />
+          </Link>
+        </section>
+      </div>
 
       <NewAppointmentSheet open={nuevo} onClose={() => setNuevo(false)} businessId={b.id} professionals={cat.professionals} services={cat.services} defaultDate={hoy} onSaved={load} />
       <AppointmentSheet appointment={sel} onClose={() => setSel(null)} onCobrar={(a) => { setSel(null); setCobrar(a); }} onSaved={load} />

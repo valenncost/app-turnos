@@ -14,6 +14,9 @@ export function errorMsg(e: unknown): string {
   if (m.includes("Invalid login credentials")) return "Mail o contraseña incorrectos";
   if (m.includes("User already registered")) return "Ya hay una cuenta con ese mail";
   if (m.includes("Password should be")) return "La contraseña tiene que tener al menos 6 caracteres";
+  if (m.includes("Email not confirmed")) return "Te mandamos un mail para confirmar la cuenta. Abrilo y volvé a ingresar";
+  if (m.includes("Failed to fetch") || m.includes("NetworkError") || m.includes("Load failed")) return "No hay conexión. Probá de nuevo";
+  if (m.includes("rate limit")) return "Demasiados intentos. Esperá un minuto y probá de nuevo";
   if (m.includes("businesses_slug_key")) return "Ese link ya está usado, probá otro";
   return m;
 }

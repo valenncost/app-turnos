@@ -40,9 +40,25 @@ export const slugify = (s: string) =>
   s.toLowerCase().normalize("NFD").replace(/[̀-ͯ]/g, "").replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "").slice(0, 32);
 
 export const STATUS_LABEL: Record<string, string> = {
-  reservado: "Reservado",
+  reservado: "A confirmar",
   confirmado: "Confirmado",
-  completado: "Completado",
+  completado: "Atendido",
   cancelado: "Cancelado",
   no_asistio: "No vino",
 };
+
+/** Link de WhatsApp a partir de un teléfono argentino escrito de cualquier forma */
+export const waLink = (phone: string | null | undefined, text?: string) => {
+  let d = (phone ?? "").replace(/\D/g, "").replace(/^0+/, "");
+  if (d.length < 8) return null;
+  if (!d.startsWith("54")) d = "549" + d;
+  return `https://wa.me/${d}${text ? `?text=${encodeURIComponent(text)}` : ""}`;
+};
+
+export const dayShort = (iso: string) =>
+  new Date(iso).toLocaleDateString("es-AR", { day: "numeric", month: "short", timeZone: TZ }).replace(".", "");
+
+export const monthShort = (date: string) =>
+  new Date(`${date}T12:00:00${OFFSET}`).toLocaleDateString("es-AR", { month: "long", timeZone: TZ });
+
+export const plural = (n: number, uno: string, muchos: string) => `${n} ${n === 1 ? uno : muchos}`;

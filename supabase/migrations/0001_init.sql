@@ -163,7 +163,8 @@ alter table blocks enable row level security;
 alter table payments enable row level security;
 
 drop policy if exists biz_select on businesses;
-create policy biz_select on businesses for select using (is_member(id));
+-- owner_id = auth.uid(): el insert del onboarding devuelve la fila (RETURNING) antes de que exista el miembro
+create policy biz_select on businesses for select using (owner_id = auth.uid() or is_member(id));
 drop policy if exists biz_insert on businesses;
 create policy biz_insert on businesses for insert with check (owner_id = auth.uid());
 drop policy if exists biz_update on businesses;

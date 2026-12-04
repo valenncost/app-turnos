@@ -1,22 +1,60 @@
 @import "tailwindcss";
 
-/* Tokens de diseño — ver style.md */
+/* Tokens de diseño — la fuente de verdad está documentada en style.md */
 @theme {
+  /* Color */
   --color-hueso: #f5f5f0;
+  --color-hueso-2: #ecece5;
   --color-tinta: #121212;
   --color-tinta-2: #3a3a38;
+  --color-tinta-3: #6b6b66;
   --color-gris: #a3a3a3;
-  --color-linea: #e7e7e1;
+  --color-linea: #e4e4dc;
   --color-acento: #ff6a13;
   --color-acento-suave: #fff1e8;
   --color-ok: #2f7d55;
-  --color-ok-suave: #e8f3ec;
-  --color-alerta: #b4561a;
-  --color-alerta-suave: #fbefe6;
+  --color-ok-suave: #e6f2ea;
+  --color-alerta: #a14a12;
+  --color-alerta-suave: #fbeee3;
   --color-mal: #a23b3b;
   --color-mal-suave: #f7e9e9;
+
+  /* Tipografía */
   --font-sans: var(--font-geist-sans), ui-sans-serif, system-ui, sans-serif;
-  --radius-card: 18px;
+
+  /* Radios */
+  --radius-card: 22px;
+  --radius-control: 14px;
+
+  /* Sombras */
+  --shadow-card: 0 1px 2px rgb(18 18 18 / 0.04);
+  --shadow-flota: 0 14px 34px -10px rgb(18 18 18 / 0.18), 0 2px 6px rgb(18 18 18 / 0.05);
+  --shadow-hoja: 0 -10px 44px rgb(18 18 18 / 0.2);
+
+  /* Motion */
+  --ease-salida: cubic-bezier(0.22, 1, 0.36, 1);
+  --animate-sube: sube 0.42s var(--ease-salida) both;
+  --animate-aparece: aparece 0.25s ease-out both;
+  --animate-pop: pop 0.45s var(--ease-salida) both;
+  --animate-flota: flota 5s ease-in-out infinite;
+
+  @keyframes sube {
+    from { opacity: 0; transform: translateY(10px); }
+    to { opacity: 1; transform: none; }
+  }
+  @keyframes aparece {
+    from { opacity: 0; }
+    to { opacity: 1; }
+  }
+  @keyframes pop {
+    0% { opacity: 0; transform: scale(0.6); }
+    60% { opacity: 1; transform: scale(1.08); }
+    100% { opacity: 1; transform: scale(1); }
+  }
+  @keyframes flota {
+    0%, 100% { transform: translateY(0); }
+    50% { transform: translateY(-6px); }
+  }
 }
 
 html { background: var(--color-hueso); }
@@ -25,6 +63,90 @@ body {
   color: var(--color-tinta);
   font-family: var(--font-sans);
   -webkit-tap-highlight-color: transparent;
+  text-rendering: optimizeLegibility;
 }
-.num { font-variant-numeric: tabular-nums; }
+
+/* Foco visible y parejo en toda la app */
+:focus-visible { outline: 2px solid var(--color-tinta); outline-offset: 2px; }
+input:focus-visible, select:focus-visible, textarea:focus-visible { outline: none; }
+
+button, a, [role="button"] { touch-action: manipulation; }
+button { cursor: pointer; }
+button:disabled { cursor: default; }
+
 input, select, textarea { font-size: 16px; } /* evita el zoom en iPhone */
+input[type="date"], input[type="time"] { -webkit-appearance: none; appearance: none; min-width: 0; }
+::placeholder { color: var(--color-gris); opacity: 1; }
+::selection { background: var(--color-acento); color: var(--color-tinta); }
+
+/* Números: siempre tabulares */
+@utility num {
+  font-variant-numeric: tabular-nums;
+  font-feature-settings: "tnum";
+}
+
+/* Etiqueta chica en mayúsculas, arriba de los títulos */
+@utility eyebrow {
+  font-size: 12px;
+  line-height: 16px;
+  font-weight: 600;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: var(--color-tinta-3);
+}
+
+/* Título de pantalla */
+@utility titulo {
+  font-size: 30px;
+  line-height: 1.08;
+  font-weight: 600;
+  letter-spacing: -0.035em;
+  text-wrap: balance;
+}
+
+/* Título de sección */
+@utility subtitulo {
+  font-size: 17px;
+  line-height: 24px;
+  font-weight: 600;
+  letter-spacing: -0.015em;
+}
+
+/* Tarjeta oscura para la cifra principal */
+@utility tarjeta-tinta {
+  color: #fff;
+  background:
+    radial-gradient(120% 90% at 100% 0%, rgb(255 106 19 / 0.26), transparent 55%),
+    radial-gradient(90% 70% at 0% 100%, rgb(255 255 255 / 0.06), transparent 60%),
+    var(--color-tinta);
+}
+
+/* Skeleton con brillo */
+@utility skeleton {
+  border-radius: 10px;
+  background: linear-gradient(90deg, var(--color-hueso-2) 25%, #f7f7f2 50%, var(--color-hueso-2) 75%);
+  background-size: 200% 100%;
+  animation: brillo 1.4s ease-in-out infinite;
+}
+@keyframes brillo {
+  from { background-position: 200% 0; }
+  to { background-position: -200% 0; }
+}
+
+/* Entrada escalonada: poner --i en cada hijo */
+@utility escalona {
+  animation: sube 0.42s var(--ease-salida) both;
+  animation-delay: calc(var(--i, 0) * 45ms);
+}
+
+.sin-scrollbar { scrollbar-width: none; }
+.sin-scrollbar::-webkit-scrollbar { display: none; }
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+}

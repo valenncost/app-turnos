@@ -1,18 +1,22 @@
 "use client";
 import { useCallback, useEffect, useState } from "react";
-import { Receipt, Plus } from "lucide-react";
+import { Plus } from "lucide-react";
 import { useBusiness } from "@/lib/useBusiness";
 import { loadAppointments, loadPayments, type Appointment, type Payment } from "@/lib/data";
-import { addDays, dayRange, localDate, money, timeOf, dayLong } from "@/lib/format";
-import { Button, Card, Chip, Empty } from "@/components/ui";
+import { addDays, dayRange, localDate, money, timeOf, dayShort, plural } from "@/lib/format";
+import { ICONO } from "@/lib/rubros";
+import { Avatar, Button, Card, Empty, Icon3D, Money, PageHeader, Segmented, SkeletonRows } from "@/components/ui";
 import { CobrarSheet } from "@/components/sheets";
+
+const RANGO = { hoy: "hoy", semana: "en 7 días", mes: "en 30 días" };
+const METODO: Record<string, string> = { efectivo: "Efectivo", transferencia: "Transferencia", mixto: "Mixto" };
 
 export default function Cobros() {
   const { business } = useBusiness();
   const b = business!;
   const hoy = localDate();
   const [rango, setRango] = useState<"hoy" | "semana" | "mes">("hoy");
-  const [pagos, setPagos] = useState<Payment[]>([]);
+  const [pagos, setPagos] = useState<Payment[] | null>(null);
   const [pendientes, setPendientes] = useState<Appointment[]>([]);
   const [cobrar, setCobrar] = useState<Appointment | null>(null);
   const [suelto, setSuelto] = useState(false);
@@ -26,45 +30,53 @@ export default function Cobros() {
   }, [b.id, hoy, rango]);
   useEffect(() => { load(); }, [load]);
 
-  const total = pagos.reduce((s, p) => s + Number(p.amount), 0);
-  const efectivo = pagos.reduce((s, p) => s + Number(p.cash_amount), 0);
-  const transf = pagos.reduce((s, p) => s + Number(p.transfer_amount), 0);
+  const lista = pagos ?? [];
+  const total = lista.reduce((s, p) => s + Number(p.amount), 0);
+  const efectivo = lista.reduce((s, p) => s + Number(p.cash_amount), 0);
+  const transf = lista.reduce((s, p) => s + Number(p.transfer_amount), 0);
+  const pctEf = total > 0 ? Math.round((efectivo / total) * 100) : 0;
 
   return (
-    <div className="space-y-5">
-      <header>
-        <p className="text-[13px] text-gris">Cobros</p>
-        <h1 className="text-[26px] font-semibold tracking-tight">Caja</h1>
-      </header>
-      <div className="flex gap-2">
-        <Chip active={rango === "hoy"} onClick={() => setRango("hoy")}>Hoy</Chip>
-        <Chip active={rango === "semana"} onClick={() => setRango("semana")}>7 días</Chip>
-        <Chip active={rango === "mes"} onClick={() => setRango("mes")}>30 días</Chip>
-      </div>
+    <div className="space-y-5 max-w-[680px]">
+      <PageHeader eyebrow="Cobros" title="Tu caja">
+        <Button onClick={() => setSuelto(true)}><Plus className="size-4" /> Cobro</Button>
+      </PageHeader>
 
-      <Card className="p-5 bg-tinta border-tinta text-white">
-        <p className="text-[13px] text-white/60">Cobrado {rango === "hoy" ? "hoy" : rango === "semana" ? "en 7 días" : "en 30 días"}</p>
-        <p className="num text-[40px] font-semibold tracking-tight leading-none mt-1">{money(total)}</p>
-        <div className="grid grid-cols-2 gap-4 mt-5 pt-4 border-t border-white/10">
-          <div><p className="text-[12px] text-white/60">Efectivo</p><p className="num text-[18px] font-semibold">{money(efectivo)}</p></div>
-          <div><p className="text-[12px] text-white/60">Transferencia</p><p className="num text-[18px] font-semibold">{money(transf)}</p></div>
+      <Segmented label="Período" value={rango} onChange={setRango}
+        options={[{ value: "hoy", label: "Hoy" }, { value: "semana", label: "7 días" }, { value: "mes", label: "30 días" }]} />
+
+      <section className="tarjeta-tinta relative rounded-[var(--radius-card)] p-5 overflow-hidden" aria-label="Total cobrado">
+        <Icon3D src={ICONO.bolsa} size={80} className="absolute -top-1 right-1 rotate-6 animate-flota" />
+        <p className="text-[13px] text-white/60">Cobrado {RANGO[rango]}</p>
+        <Money value={total} className="block text-[48px] mt-2" />
+        <p className="text-[13px] text-white/60 mt-2 num">{pagos === null ? " " : plural(lista.length, "cobro", "cobros")}</p>
+        <div className="mt-5 h-1.5 rounded-full bg-white/15 overflow-hidden flex" aria-hidden>
+          <div className="h-full bg-acento rounded-full transition-[width] duration-700 ease-[var(--ease-salida)]" style={{ width: `${pctEf}%` }} />
         </div>
-      </Card>
-
-      <Button variant="secundario" className="w-full" onClick={() => setSuelto(true)}><Plus className="size-4" /> Registrar cobro suelto</Button>
+        <dl className="grid grid-cols-2 gap-4 mt-4">
+          <div>
+            <dt className="text-[12px] text-white/60 flex items-center gap-1.5"><span className="size-2 rounded-full bg-acento" />Efectivo</dt>
+            <dd className="num text-[20px] font-semibold tracking-[-0.02em] mt-0.5">{money(efectivo)}</dd>
+          </div>
+          <div>
+            <dt className="text-[12px] text-white/60 flex items-center gap-1.5"><span className="size-2 rounded-full bg-white/30" />Transferencia</dt>
+            <dd className="num text-[20px] font-semibold tracking-[-0.02em] mt-0.5">{money(transf)}</dd>
+          </div>
+        </dl>
+      </section>
 
       {pendientes.length > 0 && (
         <section>
-          <h2 className="text-[16px] font-semibold mb-2">Turnos para cobrar</h2>
+          <h2 className="subtitulo mb-3 flex items-center gap-2"><Icon3D src={ICONO.campana} size={22} className="!drop-shadow-none" /> Turnos para cobrar</h2>
           <Card className="divide-y divide-linea">
             {pendientes.map((t) => (
-              <div key={t.id} className="flex items-center gap-3 p-4">
-                <span className="num font-semibold w-12">{timeOf(t.starts_at)}</span>
+              <div key={t.id} className="flex items-center gap-3 px-4 min-h-[76px] py-3">
+                <span className="num font-semibold text-[17px] tracking-[-0.02em] w-12 shrink-0">{timeOf(t.starts_at)}</span>
                 <span className="flex-1 min-w-0">
-                  <span className="block font-medium truncate">{t.clients?.name ?? "Ocasional"}</span>
-                  <span className="block text-[13px] text-gris truncate num">{t.service_name} · {money(t.price)}</span>
+                  <span className="block font-medium truncate">{t.clients?.name ?? "Cliente ocasional"}</span>
+                  <span className="block text-[13px] text-tinta-3 truncate num">{t.service_name} · {money(t.price)}</span>
                 </span>
-                <Button size="sm" onClick={() => setCobrar(t)}>Cobrar</Button>
+                <Button size="sm" variant="acento" onClick={() => setCobrar(t)}>Cobrar</Button>
               </div>
             ))}
           </Card>
@@ -72,20 +84,25 @@ export default function Cobros() {
       )}
 
       <section>
-        <h2 className="text-[16px] font-semibold mb-2">Movimientos</h2>
-        {pagos.length === 0 ? (
-          <Card><Empty icon={<Receipt className="size-5" />} title="Todavía no registraste cobros" /></Card>
+        <h2 className="subtitulo mb-3">Movimientos</h2>
+        {pagos === null ? <SkeletonRows n={3} avatar /> : lista.length === 0 ? (
+          <Card>
+            <Empty img={ICONO.recibo} title={rango === "hoy" ? "Hoy todavía no cobraste nada" : "No hay cobros en este período"} text="Cuando cobres un turno o registres un cobro suelto, aparece acá." />
+          </Card>
         ) : (
-          <Card className="divide-y divide-linea">
-            {pagos.map((p) => (
-              <div key={p.id} className="flex items-center gap-3 p-4">
+          <Card className="divide-y divide-linea animate-aparece">
+            {lista.map((p) => (
+              <div key={p.id} className="flex items-center gap-3 px-4 min-h-[72px] py-3">
+                {p.clients?.name ? <Avatar name={p.clients.name} size={40} />
+                  : <span className="size-10 rounded-full bg-hueso grid place-items-center shrink-0"><Icon3D src={ICONO.billete} size={24} className="!drop-shadow-none" /></span>}
                 <span className="flex-1 min-w-0">
-                  <span className="block font-medium truncate">{p.concept ?? "Cobro"}{p.clients?.name ? ` · ${p.clients.name}` : ""}</span>
-                  <span className="block text-[13px] text-gris capitalize">
-                    {rango === "hoy" ? timeOf(p.created_at) : dayLong(p.created_at)} · {p.method}
-                  </span>
+                  <span className="block font-medium truncate">{p.clients?.name ?? p.concept ?? "Cobro"}</span>
+                  <span className="block text-[13px] text-tinta-3 truncate">{p.clients?.name && p.concept ? `${p.concept} · ` : ""}{METODO[p.method] ?? p.method}</span>
                 </span>
-                <span className="num font-semibold">{money(p.amount)}</span>
+                <span className="text-right shrink-0">
+                  <span className="num block font-semibold text-[16px] tracking-[-0.02em] text-ok">+{money(p.amount)}</span>
+                  <span className="num block text-[12px] text-tinta-3">{rango === "hoy" ? timeOf(p.created_at) : `${dayShort(p.created_at)} · ${timeOf(p.created_at)}`}</span>
+                </span>
               </div>
             ))}
           </Card>
@@ -97,4 +114,3 @@ export default function Cobros() {
     </div>
   );
 }
-
