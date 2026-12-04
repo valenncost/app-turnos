@@ -2,19 +2,21 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import {
-  ArrowDown, ArrowLeft, ArrowRight, ArrowUp, ArrowUpRight, Camera, Check, Copy, Eye, EyeOff, ImagePlus, Lock, Monitor, Pencil, Pipette,
+  ArrowDown, ArrowLeft, ArrowRight, ArrowUp, ArrowUpRight, Camera, Check, Copy, Eye, EyeOff, ImagePlus, Lock, Monitor, Move, Pencil, Pipette,
   Redo2, RotateCcw, Smartphone, Trash2, Undo2, X,
 } from "lucide-react";
 import { toast } from "sonner";
 import { supabase, errorMsg } from "@/lib/supabase";
 import { useBusiness, type Business } from "@/lib/useBusiness";
-import { loadCatalog, type Professional } from "@/lib/data";
-import { RUBROS } from "@/lib/rubros";
+import { loadCatalog, type Professional, type Service } from "@/lib/data";
+import { ICONO, RUBROS } from "@/lib/rubros";
+import { money } from "@/lib/format";
 import {
   MARCA_DEFECTO, MAX_GALERIA, ORDEN_DEFECTO, PALETA, PARTES, TEMAS, borrarFotos, esHex, marcaVars, muyClaro, normalizarSitio, prepararFoto,
-  subirFoto, textoSobre, ubicar, type Foto, type ParteId, type SeccionId, type Sitio, type Tema, type TipoFoto,
+  serviciosDelSitio, subirFoto, textoSobre, ubicar, type CampoTexto, type Foto, type ParteId, type SeccionId, type Sitio, type Tema, type TipoFoto,
 } from "@/lib/sitio";
-import { Button, Card, Field, IconButton, Img, Input, PageHeader, Segmented, Sheet, Textarea, cx, useEscritorio } from "@/components/ui";
+import { Button, Card, Empty, Field, IconButton, Img, Input, PageHeader, Segmented, Sheet, Textarea, Toggle, cx, useAncho, useEscritorio } from "@/components/ui";
+import { VistaPrevia } from "@/components/editor/vista-previa";
 
 type Borrador = {
   name: string; description: string; address: string; lat: number | null; lng: number | null; whatsapp: string; instagram: string;
@@ -39,56 +41,6 @@ const firma = (d: Borrador) => JSON.stringify({
 });
 const limpioIg = (s: string) => s.trim().replace(/^@/, "").replace(/^https?:\/\/(www\.)?instagram\.com\//, "").replace(/\/.*$/, "");
 
-/* ---------- Vista previa: la web real en un iframe, con el borrador encima ---------- */
-function VistaPrevia({ slug, datos, foco, compu, className }: { slug: string; datos: unknown; foco: string; compu?: boolean; className?: string }) {
-  const caja = useRef<HTMLDivElement>(null);
-  const marco = useRef<HTMLIFrameElement>(null);
-  const [listo, setListo] = useState(false);
-  const [t, setT] = useState({ w: 0, h: 0 });
-
-  useEffect(() => {
-    const el = caja.current;
-    if (!el) return;
-    const ro = new ResizeObserver(() => setT({ w: el.clientWidth, h: el.clientHeight }));
-    ro.observe(el);
-    return () => ro.disconnect();
-  }, []);
-  useEffect(() => {
-    const m = (e: MessageEvent) => {
-      if (e.origin === location.origin && e.source === marco.current?.contentWindow && e.data?.type === "sitio:listo") setListo(true);
-    };
-    window.addEventListener("message", m);
-    return () => window.removeEventListener("message", m);
-  }, []);
-  useEffect(() => { setListo(false); }, [slug]);
-  const mandar = useCallback((extra?: object) => {
-    marco.current?.contentWindow?.postMessage({ type: "sitio:borrador", ...(datos as object), ...extra }, location.origin);
-  }, [datos]);
-  useEffect(() => { if (listo) mandar(); }, [listo, mandar]);
-  const ultimoFoco = useRef(foco);
-  useEffect(() => {
-    if (!listo || ultimoFoco.current === foco) return;
-    ultimoFoco.current = foco;
-    mandar({ foco });
-  }, [foco, listo, mandar]);
-
-  // El iframe mide como un dispositivo real y se achica con transform para entrar en la caja
-  const ancho = compu ? 1280 : 390;
-  const borde = compu ? 2 : 14;
-  const k = t.w ? Math.min(1, compu ? t.w / (ancho + borde) : Math.min(t.w / (ancho + borde), t.h / (780 + borde))) : 1;
-  const alto = Math.floor(compu ? t.h / k - borde : Math.min(844, t.h / k - borde));
-  return (
-    <div ref={caja} className={cx("relative overflow-hidden", className)}>
-      {t.w > 0 && (
-        <div className={cx("absolute top-0 left-1/2 origin-top bg-hueso overflow-hidden", compu ? "rounded-[14px] border border-linea" : "rounded-[36px] border-[7px] border-tinta shadow-flota")}
-          style={{ width: ancho + borde, height: alto + borde, transform: `translateX(-50%) scale(${k})` }}>
-          <iframe ref={marco} key={slug} title="Vista previa de tu sitio" src={`/r/${slug}/?vista=1`} className="block border-0 bg-hueso" style={{ width: ancho, height: alto }} />
-        </div>
-      )}
-    </div>
-  );
-}
-
 /* ---------- Miniaturas de composición ---------- */
 function Mini({ parte, id }: { parte: ParteId; id: string }) {
   const b = "bg-current opacity-25 rounded-[3px]", l = "h-[3px] rounded-full bg-current opacity-60", f = "bg-current opacity-45 rounded-[3px]";
@@ -101,6 +53,8 @@ function Mini({ parte, id }: { parte: ParteId; id: string }) {
       {k === "portada.centrada" && <div className="flex-1 flex flex-col items-center gap-[3px]"><span className={cx(l, "w-1/2")} /><span className={cx(l, "w-1/3 !opacity-30")} /><span className={cx(b, "flex-1 w-full mt-0.5")} /></div>}
       {(k === "servicios.lista" || k === "equipo.lista") && <div className="flex-1 flex flex-col gap-1">{[0, 1, 2].map((i) => <span key={i} className={cx(b, "flex-1 flex items-center gap-1 px-1")}>{parte === "equipo" && <span className="size-1.5 rounded-full bg-current" />}</span>)}</div>}
       {k === "servicios.tarjetas" && [0, 1, 2].map((i) => <span key={i} className={cx(b, "flex-1")} />)}
+      {k === "servicios.carta" && <div className="flex-1 flex flex-col justify-center gap-[7px]">{[0, 1, 2].map((i) => <span key={i} className="flex items-center gap-1"><span className={cx(l, "w-1/3")} /><span className="flex-1 border-b border-dotted border-current opacity-50" /><span className={cx(l, "w-1/6")} /></span>)}</div>}
+      {k === "equipo.circulos" && [0, 1, 2].map((i) => <div key={i} className="flex-1 flex flex-col items-center justify-center gap-[4px]"><span className="size-5 rounded-full bg-current opacity-25" /><span className={cx(l, "w-2/3")} /></div>)}
       {k === "galeria.mosaico" && <><span className={cx(b, "w-3/5")} /><div className="flex-1 flex flex-col gap-1"><span className={cx(b, "flex-1")} /><span className={cx(b, "flex-1")} /></div></>}
       {k === "galeria.grilla" && <div className="flex-1 grid grid-cols-3 gap-1">{[0, 1, 2, 3, 4, 5].map((i) => <span key={i} className={b} />)}</div>}
       {k === "galeria.carrusel" && <div className="flex-1 flex gap-1 overflow-hidden">{[0, 1, 2].map((i) => <span key={i} className={cx(b, "w-2/5 shrink-0")} />)}</div>}
@@ -147,13 +101,68 @@ function Subidor({ valor, tipo, forma, texto, onChange }: { valor: Foto | null; 
   );
 }
 
+/* ---------- Encuadre de la portada: arrastrar la foto para elegir qué parte se ve ---------- */
+function Encuadre({ url, valor, onChange }: { url: string; valor: { x: number; y: number }; onChange: (v: { x: number; y: number }) => void }) {
+  const inicio = useRef<{ px: number; py: number; x: number; y: number } | null>(null);
+  const tope = (n: number) => Math.max(0, Math.min(100, Math.round(n)));
+  return (
+    <div>
+      <div className="flex items-center justify-between"><Etiqueta>Encuadre</Etiqueta><span className="text-[12px] text-tinta-3 mb-1.5 inline-flex items-center gap-1"><Move className="size-3.5" />Arrastrá la foto</span></div>
+      <div role="slider" tabIndex={0} aria-label="Encuadre de la portada" aria-valuemin={0} aria-valuemax={100} aria-valuenow={valor.y} aria-valuetext={`${valor.x} % horizontal, ${valor.y} % vertical`}
+        className="relative h-[116px] rounded-[14px] overflow-hidden bg-hueso-2 cursor-grab active:cursor-grabbing touch-none select-none"
+        onPointerDown={(e) => { e.currentTarget.setPointerCapture(e.pointerId); inicio.current = { px: e.clientX, py: e.clientY, x: valor.x, y: valor.y }; }}
+        onPointerMove={(e) => {
+          const i = inicio.current;
+          if (!i) return;
+          const r = e.currentTarget.getBoundingClientRect();
+          // arrastrar la foto hacia abajo muestra lo de arriba
+          onChange({ x: tope(i.x - ((e.clientX - i.px) / r.width) * 100), y: tope(i.y - ((e.clientY - i.py) / r.height) * 100) });
+        }}
+        onPointerUp={() => { inicio.current = null; }} onPointerCancel={() => { inicio.current = null; }}
+        onKeyDown={(e) => {
+          const d = { ArrowUp: [0, -5], ArrowDown: [0, 5], ArrowLeft: [-5, 0], ArrowRight: [5, 0] }[e.key];
+          if (d) { e.preventDefault(); onChange({ x: tope(valor.x + d[0]), y: tope(valor.y + d[1]) }); }
+        }}>
+        <Img src={url} className="absolute inset-0 size-full object-cover pointer-events-none" style={{ objectPosition: `${valor.x}% ${valor.y}%` }} />
+        <span aria-hidden className="absolute size-5 -ml-2.5 -mt-2.5 rounded-full border-2 border-white shadow-[0_0_0_1px_rgba(0,0,0,0.35),0_2px_6px_rgba(0,0,0,0.4)] pointer-events-none" style={{ left: `${valor.x}%`, top: `${valor.y}%` }} />
+      </div>
+      <div className="mt-2">
+        <Segmented label="Encuadre rápido" value={valor.x === 50 && [0, 50, 100].includes(valor.y) ? String(valor.y) : "otro"} onChange={(v) => v !== "otro" && onChange({ x: 50, y: Number(v) })}
+          options={[{ value: "0", label: "Arriba" }, { value: "50", label: "Centro" }, { value: "100", label: "Abajo" }]} />
+      </div>
+    </div>
+  );
+}
+
 const Etiqueta = ({ children }: { children: React.ReactNode }) => <p className="text-[13px] font-medium text-tinta-2 mb-1.5">{children}</p>;
+/** Bloque del panel: una tarjeta con su título chico */
+const Bloque = ({ titulo, extra, children }: { titulo: string; extra?: React.ReactNode; children: React.ReactNode }) => (
+  <Card className="p-4">
+    <div className="flex items-center justify-between gap-3 mb-3"><h3 className="eyebrow">{titulo}</h3>{extra}</div>
+    <div className="space-y-3.5">{children}</div>
+  </Card>
+);
+const chico = "!h-11 !px-3.5 text-[15px]";
 const Nota = ({ children }: { children: React.ReactNode }) => <p className="text-[13px] text-tinta-3 bg-hueso rounded-[12px] px-3.5 py-3">{children}</p>;
 
-export default function MiSitio() {
+/** Mi sitio es del dueño y de los encargados */
+export default function Page() {
+  const { gestor } = useBusiness();
+  if (!gestor) return (
+    <div className="max-w-[680px]">
+      <PageHeader eyebrow="Tu web de reservas" title="Mi sitio" />
+      <Card className="mt-5"><Empty img={ICONO.candado} title="Esto lo maneja el dueño" text="La web del negocio la editan el dueño y los encargados. Vos tenés tu agenda, tus clientes y tus cobros." /></Card>
+    </div>
+  );
+  return <MiSitio />;
+}
+
+function MiSitio() {
   const { business, reload } = useBusiness();
   const b = business!;
   const [pros, setPros] = useState<Professional[] | null>(null);
+  const [servicios, setServicios] = useState<Service[]>([]);
+  const [foco, setFoco] = useState({ id: "inicio", n: 0 });
   const [base, setBase] = useState<Borrador>(() => desde(b, []));
   const [h, setH] = useState<{ pasado: Borrador[]; d: Borrador; futuro: Borrador[] }>(() => ({ pasado: [], d: desde(b, []), futuro: [] }));
   const d = h.d;
@@ -161,6 +170,7 @@ export default function MiSitio() {
   const [parte, setParte] = useState<ParteId>("portada");
   const [compu, setCompu] = useState(false);
   const escritorio = useEscritorio();
+  const alLado = useAncho(768); // desde acá la vista previa va al costado
   const [verPrevia, setVerPrevia] = useState(false);
   const [guardando, setGuardando] = useState<string | null>(null);
   const [fotoSel, setFotoSel] = useState<number | null>(null);
@@ -175,7 +185,7 @@ export default function MiSitio() {
   useEffect(() => {
     loadCatalog(b.id).then((c) => {
       const activos = c.professionals.filter((p) => p.active);
-      setPros(activos);
+      setPros(activos); setServicios(c.services.filter((x) => x.active));
       const fotos = Object.fromEntries(activos.map((p) => [p.id, foto(p.photo_url)]));
       setBase((x) => ({ ...x, fotos }));
       setH((x) => ({ ...x, d: { ...x.d, fotos } }));
@@ -192,10 +202,17 @@ export default function MiSitio() {
     });
   }, []);
   const sitio = useCallback((fn: (s: Sitio) => Partial<Sitio>, clave = "") => cambiar((x) => ({ site: { ...x.site, ...fn(x.site) } }), clave), [cambiar]);
-  const texto = (p: ParteId, k: "superior" | "titulo" | "descripcion", v: string) =>
+  const texto = (p: ParteId, k: CampoTexto, v: string) =>
     sitio((s) => ({ textos: { ...s.textos, [p]: { ...s.textos[p], [k]: v } } }), `${p}.${k}`);
   const deshacer = () => { ultima.current.clave = ""; setH((x) => (x.pasado.length ? { pasado: x.pasado.slice(0, -1), d: x.pasado[x.pasado.length - 1], futuro: [x.d, ...x.futuro] } : x)); };
   const rehacer = () => { ultima.current.clave = ""; setH((x) => (x.futuro.length ? { pasado: [...x.pasado, x.d], d: x.futuro[0], futuro: x.futuro.slice(1) } : x)); };
+
+  /** Abre una sección en el panel. Si se eligió desde el panel, la vista previa va hasta ahí. */
+  const abrirParte = useCallback((p: ParteId, desdePrevia = false) => {
+    setModo("editar"); setParte(p);
+    if (!desdePrevia) setFoco((f) => ({ id: p === "portada" ? "inicio" : p, n: f.n + 1 }));
+  }, []);
+  const mostrar = (opcion: string, on: boolean) => sitio((x) => ({ off: on ? x.off.filter((o) => o !== `${parte}.${opcion}`) : [...x.off, `${parte}.${opcion}`] }));
 
   const sucio = useMemo(() => firma(d) !== firma(base), [d, base]);
   useEffect(() => {
@@ -311,36 +328,35 @@ export default function MiSitio() {
   const fg = textoSobre(d.brand_color);
   const enPaleta = PALETA.some((c) => c.hex === d.brand_color);
 
-  const composicion = (
-    <div>
-      <Etiqueta>Composición</Etiqueta>
-      <div role="radiogroup" aria-label="Composición" className="grid grid-cols-3 gap-2">
-        {PARTES[parte].composiciones.map((c) => {
-          const on = d.site.layouts[parte] === c.id;
-          return (
-            <button key={c.id} type="button" role="radio" aria-checked={on} onClick={() => sitio((s) => ({ layouts: { ...s.layouts, [parte]: c.id } }))}
-              className={cx("rounded-[14px] border bg-tarjeta p-1.5 pb-2 text-center transition-[border-color,box-shadow,color] duration-150",
-                on ? "border-tinta shadow-[0_0_0_1px_var(--color-tinta)] text-tinta" : "border-linea text-tinta-3 hover:border-gris")}>
-              <Mini parte={parte} id={c.id} />
-              <span className="block text-[12px] font-medium leading-tight mt-1">{c.nombre}</span>
-            </button>
-          );
-        })}
+  const P = PARTES[parte];
+  const bloqueTextos = parte !== "portada" && (
+    <Bloque titulo="Textos">
+      <Field label="Texto de arriba (opcional)"><Input className={chico} value={textos.superior ?? ""} onChange={(e) => texto(parte, "superior", e.target.value)} placeholder="Una línea corta arriba del título" maxLength={40} /></Field>
+      <Field label="Título"><Input className={chico} value={textos.titulo ?? ""} onChange={(e) => texto(parte, "titulo", e.target.value)} placeholder={P.titulo} maxLength={60} /></Field>
+      <Field label="Bajada (opcional)"><Input className={chico} value={textos.descripcion ?? ""} onChange={(e) => texto(parte, "descripcion", e.target.value)} placeholder="Una frase debajo del título" maxLength={160} /></Field>
+      {P.boton && <Field label="Texto del botón"><Input className={chico} value={textos.boton ?? ""} onChange={(e) => texto(parte, "boton", e.target.value)} placeholder={P.boton} maxLength={24} /></Field>}
+    </Bloque>
+  );
+  const bloqueMostrar = P.opciones.length > 0 && (
+    <Bloque titulo="Qué se muestra">
+      <div className="-my-2 divide-y divide-linea">
+        {P.opciones.map((o) => <Toggle key={o.id} chico on={!d.site.off.includes(`${parte}.${o.id}`)} onChange={(v) => mostrar(o.id, v)} label={o.nombre} hint={o.ayuda} />)}
       </div>
-    </div>
+    </Bloque>
   );
-  const tituloYDesc = parte !== "portada" && (
-    <>
-      <Field label="Título"><Input value={textos.titulo ?? ""} onChange={(e) => texto(parte, "titulo", e.target.value)} placeholder={PARTES[parte].titulo} maxLength={60} /></Field>
-      <Field label="Texto debajo del título (opcional)"><Input value={textos.descripcion ?? ""} onChange={(e) => texto(parte, "descripcion", e.target.value)} maxLength={160} /></Field>
-    </>
-  );
+  const enWeb = serviciosDelSitio(servicios, d.site, true);
+  const moverServicio = (id: string, k: number) => sitio((x) => {
+    const o = enWeb.map((v) => v.id), i = o.indexOf(id);
+    if (i + k < 0 || i + k >= o.length) return {};
+    [o[i], o[i + k]] = [o[i + k], o[i]];
+    return { servicios: { ...x.servicios, orden: o } };
+  });
 
   const panelEditar = (
-    <div className="space-y-4">
-      <div className="flex gap-1.5 overflow-x-auto sin-scrollbar -mx-5 px-5 lg:mx-0 lg:px-0 lg:flex-wrap" role="tablist" aria-label="Sección">
+    <div className="space-y-3">
+      <div className="flex gap-1.5 overflow-x-auto sin-scrollbar -mx-5 px-5 md:mx-0 md:px-0 md:flex-wrap" role="tablist" aria-label="Sección">
         {orden.map((p) => (
-          <button key={p} type="button" role="tab" aria-selected={parte === p} onClick={() => setParte(p)}
+          <button key={p} type="button" role="tab" aria-selected={parte === p} onClick={() => abrirParte(p)}
             className={cx("shrink-0 h-11 px-3.5 rounded-[var(--radius-boton)] border text-[14px] font-medium inline-flex items-center gap-1.5 transition-colors duration-150",
               parte === p ? "bg-tinta text-white border-tinta" : "bg-tarjeta border-linea text-tinta hover:border-gris")}>
             {PARTES[p].nombre}{p !== "portada" && d.site.hidden.includes(p) && <EyeOff className="size-3.5 opacity-60" />}
@@ -348,105 +364,160 @@ export default function MiSitio() {
         ))}
       </div>
 
-      <Card className="p-4 space-y-4">
-        {oculta && (
-          <div className="flex items-center gap-3 rounded-[12px] bg-alerta-suave text-alerta px-3.5 py-2.5 text-[14px]">
-            <EyeOff className="size-4 shrink-0" /><span className="flex-1">Esta sección está oculta en tu sitio.</span>
-            <button type="button" className="font-semibold underline underline-offset-4 min-h-11" onClick={() => sitio((s) => ({ hidden: s.hidden.filter((x) => x !== parte) }))}>Mostrar</button>
-          </div>
-        )}
-        {composicion}
+      {oculta && (
+        <div className="flex items-center gap-3 rounded-[12px] bg-alerta-suave text-alerta px-3.5 py-1 text-[14px]">
+          <EyeOff className="size-4 shrink-0" /><span className="flex-1">Esta sección está oculta en tu sitio.</span>
+          <button type="button" className="font-semibold underline underline-offset-4 min-h-11" onClick={() => sitio((s) => ({ hidden: s.hidden.filter((x) => x !== parte) }))}>Mostrar</button>
+        </div>
+      )}
+      {parte !== "portada" && !oculta && sinContenido[parte] && <Nota>{sinContenido[parte]}: por ahora esta sección no aparece en tu sitio.</Nota>}
 
-        {parte === "portada" && (
-          <>
-            <Field label="Texto de arriba" hint="Una línea corta arriba del nombre."><Input value={textos.superior ?? ""} onChange={(e) => texto("portada", "superior", e.target.value)} placeholder={rubro ?? "Ej.: Barbería"} maxLength={40} /></Field>
-            <Field label="Nombre del negocio"><Input value={d.name} onChange={(e) => cambiar({ name: e.target.value }, "name")} maxLength={60} /></Field>
+      <Bloque titulo="Composición">
+        <div role="radiogroup" aria-label="Composición" className="grid grid-cols-3 gap-2">
+          {P.composiciones.map((c) => {
+            const on = d.site.layouts[parte] === c.id;
+            return (
+              <button key={c.id} type="button" role="radio" aria-checked={on} onClick={() => sitio((s) => ({ layouts: { ...s.layouts, [parte]: c.id } }))}
+                className={cx("rounded-[14px] border bg-tarjeta p-1.5 pb-2 text-center transition-[border-color,box-shadow,color] duration-150",
+                  on ? "border-tinta shadow-[0_0_0_1px_var(--color-tinta)] text-tinta" : "border-linea text-tinta-3 hover:border-gris")}>
+                <Mini parte={parte} id={c.id} />
+                <span className="block text-[12px] font-medium leading-tight mt-1">{c.nombre}</span>
+              </button>
+            );
+          })}
+        </div>
+      </Bloque>
+
+      {parte === "portada" && (
+        <>
+          <Bloque titulo="Textos">
+            <Field label="Texto de arriba"><Input className={chico} value={textos.superior ?? ""} onChange={(e) => texto("portada", "superior", e.target.value)} placeholder={rubro ?? "Ej.: Barbería"} maxLength={40} /></Field>
+            <Field label="Título (el nombre de tu negocio)"><Input className={chico} value={d.name} onChange={(e) => cambiar({ name: e.target.value }, "name")} maxLength={60} /></Field>
             <Field label="Descripción" hint={<span className="num">{d.description.length} de 160</span>}>
-              <Textarea value={d.description} onChange={(e) => cambiar({ description: e.target.value }, "description")} placeholder="Cortes clásicos y fade, sin vueltas" maxLength={160} />
+              <Textarea value={d.description} onChange={(e) => cambiar({ description: e.target.value }, "description")} placeholder="Cortes clásicos y fade, sin vueltas" maxLength={160} className="text-[15px] !px-3.5" />
             </Field>
-            <div className="grid grid-cols-[1fr_112px] gap-3">
-              <div><Etiqueta>Foto de portada</Etiqueta><Subidor valor={d.cover} tipo="portada" forma="h-28" texto="portada" onChange={(f) => cambiar({ cover: f })} /></div>
-              <div><Etiqueta>Logo</Etiqueta><Subidor valor={d.logo} tipo="logo" forma="size-28" texto="logo" onChange={(f) => cambiar({ logo: f })} /></div>
+            <Field label="Texto del botón"><Input className={chico} value={textos.boton ?? ""} onChange={(e) => texto("portada", "boton", e.target.value)} placeholder={P.boton} maxLength={24} /></Field>
+          </Bloque>
+          <Bloque titulo="Fotos">
+            <div className="grid grid-cols-[1fr_104px] gap-3">
+              <div><Etiqueta>Portada</Etiqueta><Subidor valor={d.cover} tipo="portada" forma="h-[104px]" texto="portada" onChange={(f) => cambiar({ cover: f })} /></div>
+              <div><Etiqueta>Logo</Etiqueta><Subidor valor={d.logo} tipo="logo" forma="size-[104px]" texto="logo" onChange={(f) => cambiar({ logo: f })} /></div>
             </div>
-            <p className="text-[13px] text-tinta-3 !mt-2">Portada horizontal y logo cuadrado. Las achicamos solas para que tu sitio cargue rápido.</p>
-          </>
-        )}
+            {d.cover
+              ? <Encuadre url={d.cover.url} valor={d.site.encuadre} onChange={(v) => sitio(() => ({ encuadre: v }), "encuadre")} />
+              : <p className="text-[13px] text-tinta-3">Portada horizontal y logo cuadrado. Las achicamos solas para que tu sitio cargue rápido.</p>}
+          </Bloque>
+          {bloqueMostrar}
+        </>
+      )}
 
-        {parte === "servicios" && <>{tituloYDesc}<Nota>Los servicios, precios y duraciones se cambian en <Link href="/panel/ajustes/" className="font-medium text-tinta underline underline-offset-4">Ajustes</Link>.</Nota></>}
+      {parte === "servicios" && (
+        <>
+          {bloqueTextos}
+          {bloqueMostrar}
+          <Bloque titulo="Cuáles y en qué orden" extra={<span className="text-[12px] text-tinta-3 num">{enWeb.filter((x) => !d.site.servicios.ocultos.includes(x.id)).length} de {enWeb.length}</span>}>
+            {enWeb.length === 0 ? <p className="text-[14px] text-tinta-3">Todavía no hay servicios activos.</p> : (
+              <ul className="-my-2 divide-y divide-linea">
+                {enWeb.map((x, i) => {
+                  const off = d.site.servicios.ocultos.includes(x.id);
+                  return (
+                    <li key={x.id} className="flex items-center gap-0.5 min-h-[52px]">
+                      <span className="flex-1 min-w-0 pr-2">
+                        <span className={cx("block text-[15px] font-medium truncate", off && "text-tinta-3 line-through decoration-1")}>{x.name}</span>
+                        <span className="block text-[12px] text-tinta-3 num truncate">{money(x.price)}{x.category ? ` · ${x.category}` : ""}</span>
+                      </span>
+                      <IconButton label={`Subir ${x.name}`} disabled={i === 0} onClick={() => moverServicio(x.id, -1)} className="disabled:opacity-30 !w-9"><ArrowUp className="size-[18px]" /></IconButton>
+                      <IconButton label={`Bajar ${x.name}`} disabled={i === enWeb.length - 1} onClick={() => moverServicio(x.id, 1)} className="disabled:opacity-30 !w-9"><ArrowDown className="size-[18px]" /></IconButton>
+                      <IconButton label={off ? `Mostrar ${x.name}` : `Ocultar ${x.name}`} aria-pressed={!off} className="-mr-2"
+                        onClick={() => sitio((s) => ({ servicios: { ...s.servicios, ocultos: off ? s.servicios.ocultos.filter((y) => y !== x.id) : [...s.servicios.ocultos, x.id] } }))}>
+                        {off ? <EyeOff className="size-[18px] text-tinta-3" /> : <Eye className="size-[18px]" />}
+                      </IconButton>
+                    </li>
+                  );
+                })}
+              </ul>
+            )}
+          </Bloque>
+          <Nota>Los ocultos no se ven en la web, pero se pueden reservar igual. Precios, duración y categorías se cambian en <Link href="/panel/ajustes/#servicios" className="font-medium text-tinta underline underline-offset-4">Ajustes</Link>.</Nota>
+        </>
+      )}
 
-        {parte === "galeria" && (
-          <>
-            {tituloYDesc}
-            <div>
-              <div className="flex items-center justify-between"><Etiqueta>Fotos</Etiqueta><span className="text-[13px] text-tinta-3 num mb-1.5">{d.gallery.length} de {MAX_GALERIA}</span></div>
-              <input ref={galeriaInput} type="file" accept="image/*" multiple className="sr-only" tabIndex={-1} aria-hidden onChange={sumarFotos} />
-              <div className="grid grid-cols-4 gap-2">
-                {d.gallery.map((f, i) => (
-                  <button key={f.url} type="button" onClick={() => setFotoSel(i)} aria-label={`Foto ${i + 1}: mover o quitar`}
-                    className="relative aspect-square rounded-[12px] overflow-hidden bg-hueso-2 transition-transform duration-150 active:scale-95">
-                    <Img src={f.url} className="absolute inset-0 size-full object-cover" />
-                    <span className="absolute top-1 left-1 min-w-5 h-5 px-1 rounded-md bg-tinta/75 text-white text-[11px] font-semibold num grid place-items-center">{i + 1}</span>
-                  </button>
-                ))}
-                {d.gallery.length < MAX_GALERIA && (
-                  <button type="button" onClick={() => galeriaInput.current?.click()} aria-busy={guardando === "fotos"}
-                    className={cx("aspect-square rounded-[12px] border-[1.5px] border-dashed border-gris/70 text-tinta-3 flex flex-col items-center justify-center gap-1 text-[12px] font-medium transition-colors hover:border-tinta hover:text-tinta",
-                      d.gallery.length === 0 && "col-span-4 !aspect-auto h-28 text-[13px]")}>
-                    {guardando === "fotos" ? <span className="size-5 rounded-full border-2 border-current border-t-transparent animate-spin" /> : <ImagePlus className="size-5" />}
-                    {d.gallery.length === 0 ? "Subí fotos de tus trabajos" : "Sumar"}
-                  </button>
-                )}
-              </div>
-              {d.gallery.length > 1 && <p className="text-[13px] text-tinta-3 mt-2">Tocá una foto para moverla o quitarla. La primera es la más grande.</p>}
+      {parte === "galeria" && (
+        <>
+          {bloqueTextos}
+          <Bloque titulo="Fotos" extra={<span className="text-[12px] text-tinta-3 num">{d.gallery.length} de {MAX_GALERIA}</span>}>
+            <input ref={galeriaInput} type="file" accept="image/*" multiple className="sr-only" tabIndex={-1} aria-hidden onChange={sumarFotos} />
+            <div className="grid grid-cols-4 gap-2">
+              {d.gallery.map((f, i) => (
+                <button key={f.url} type="button" onClick={() => setFotoSel(i)} aria-label={`Foto ${i + 1}: mover o quitar`}
+                  className="relative aspect-square rounded-[12px] overflow-hidden bg-hueso-2 transition-transform duration-150 active:scale-95">
+                  <Img src={f.url} className="absolute inset-0 size-full object-cover" />
+                  <span className="absolute top-1 left-1 min-w-5 h-5 px-1 rounded-md bg-tinta/75 text-white text-[11px] font-semibold num grid place-items-center">{i + 1}</span>
+                </button>
+              ))}
+              {d.gallery.length < MAX_GALERIA && (
+                <button type="button" onClick={() => galeriaInput.current?.click()} aria-busy={guardando === "fotos"}
+                  className={cx("aspect-square rounded-[12px] border-[1.5px] border-dashed border-gris/70 text-tinta-3 flex flex-col items-center justify-center gap-1 text-[12px] font-medium transition-colors hover:border-tinta hover:text-tinta",
+                    d.gallery.length === 0 && "col-span-4 !aspect-auto h-28 text-[13px]")}>
+                  {guardando === "fotos" ? <span className="size-5 rounded-full border-2 border-current border-t-transparent animate-spin" /> : <ImagePlus className="size-5" />}
+                  {d.gallery.length === 0 ? "Subí fotos de tus trabajos" : "Sumar"}
+                </button>
+              )}
             </div>
-          </>
-        )}
+            {d.gallery.length > 1 && <p className="text-[13px] text-tinta-3">Tocá una foto para moverla o quitarla. La primera es la más grande.</p>}
+          </Bloque>
+        </>
+      )}
 
-        {parte === "equipo" && (
-          <>
-            {tituloYDesc}
-            <div>
-              <Etiqueta>Fotos del equipo</Etiqueta>
-              <div className="divide-y divide-linea border border-linea rounded-[14px]">
-                {(pros ?? []).map((p) => (
-                  <div key={p.id} className="flex items-center gap-3 p-2.5">
-                    <Subidor valor={d.fotos[p.id] ?? null} tipo="equipo" forma="size-[104px] shrink-0 !rounded-[14px]" texto="foto" onChange={(f) => cambiar((x) => ({ fotos: { ...x.fotos, [p.id]: f } }))} />
-                    <div className="min-w-0"><p className="font-semibold truncate">{p.name}</p><p className="text-[13px] text-tinta-3">{d.fotos[p.id] ? "Con foto" : "Sin foto: va su inicial"}</p></div>
-                  </div>
-                ))}
-                {pros?.length === 0 && <p className="p-3.5 text-[14px] text-tinta-3">Todavía no hay nadie cargado.</p>}
-              </div>
+      {parte === "equipo" && (
+        <>
+          {bloqueTextos}
+          {bloqueMostrar}
+          <Bloque titulo="Fotos del equipo">
+            <div className="-my-2 divide-y divide-linea">
+              {(pros ?? []).map((p) => (
+                <div key={p.id} className="flex items-center gap-3 py-2">
+                  <Subidor valor={d.fotos[p.id] ?? null} tipo="equipo" forma="size-[88px] shrink-0 !rounded-[14px]" texto="foto" onChange={(f) => cambiar((x) => ({ fotos: { ...x.fotos, [p.id]: f } }))} />
+                  <div className="min-w-0"><p className="font-semibold truncate">{p.name}</p><p className="text-[13px] text-tinta-3">{d.fotos[p.id] ? "Con foto" : "Sin foto: va su inicial"}</p></div>
+                </div>
+              ))}
+              {pros?.length === 0 && <p className="py-3 text-[14px] text-tinta-3">Todavía no hay nadie cargado.</p>}
             </div>
-            <Nota>Quiénes atienden se cargan en <Link href="/panel/ajustes/" className="font-medium text-tinta underline underline-offset-4">Ajustes</Link>.</Nota>
-          </>
-        )}
+          </Bloque>
+          <Nota>Quiénes atienden se cargan en <Link href="/panel/ajustes/#equipo" className="font-medium text-tinta underline underline-offset-4">Ajustes</Link>.</Nota>
+        </>
+      )}
 
-        {parte === "ubicacion" && (
-          <>
-            {tituloYDesc}
-            <Field label="Dirección" hint={
+      {parte === "ubicacion" && (
+        <>
+          {bloqueTextos}
+          <Bloque titulo="Dirección">
+            <Field label="Calle, número y ciudad" hint={
               geo.estado === "buscando" ? "Buscándola en el mapa…"
                 : geo.estado === "ok" ? <span className="text-ok">En el mapa: {geo.texto}</span>
-                : geo.estado === "no" ? <span className="text-alerta">No la encontramos en el mapa. Probá con calle, número y ciudad. Igual se muestra el botón “Cómo llegar”.</span>
-                : d.lat != null ? "Ya está ubicada en el mapa." : "Con calle, número y ciudad la mostramos en un mapa."}>
-              <Input value={d.address} onChange={(e) => cambiar({ address: e.target.value }, "address")} onBlur={(e) => buscarEnMapa(e.target.value)} placeholder="Alsina 250, Bahía Blanca" maxLength={120} />
+                : geo.estado === "no" ? <span className="text-alerta">No la encontramos en el mapa. Probá con calle, número y ciudad. Igual se muestra el botón para llegar.</span>
+                : d.lat != null ? "Ya está ubicada en el mapa." : "Con la dirección completa la mostramos en un mapa."}>
+              <Input className={chico} value={d.address} onChange={(e) => cambiar({ address: e.target.value }, "address")} onBlur={(e) => buscarEnMapa(e.target.value)} placeholder="Alsina 250, Bahía Blanca" maxLength={120} />
             </Field>
-            <Nota>Los horarios salen de <Link href="/panel/ajustes/" className="font-medium text-tinta underline underline-offset-4">Ajustes</Link>.</Nota>
-          </>
-        )}
+          </Bloque>
+          {bloqueMostrar}
+          <Nota>Los horarios salen de <Link href="/panel/ajustes/#horarios" className="font-medium text-tinta underline underline-offset-4">Ajustes</Link>.</Nota>
+        </>
+      )}
 
-        {parte === "contacto" && (
-          <>
-            {tituloYDesc}
-            <Field label="WhatsApp"><Input inputMode="tel" value={d.whatsapp} onChange={(e) => cambiar({ whatsapp: e.target.value }, "whatsapp")} placeholder="291 123 4567" /></Field>
-            <Field label="Instagram"><Input value={d.instagram} onChange={(e) => cambiar({ instagram: e.target.value }, "instagram")} placeholder="@tunegocio" autoCapitalize="none" autoCorrect="off" /></Field>
+      {parte === "contacto" && (
+        <>
+          {bloqueTextos}
+          <Bloque titulo="Datos de contacto">
+            <Field label="WhatsApp"><Input className={chico} inputMode="tel" value={d.whatsapp} onChange={(e) => cambiar({ whatsapp: e.target.value }, "whatsapp")} placeholder="291 123 4567" /></Field>
+            <Field label="Instagram"><Input className={chico} value={d.instagram} onChange={(e) => cambiar({ instagram: e.target.value }, "instagram")} placeholder="@tunegocio" autoCapitalize="none" autoCorrect="off" /></Field>
             <Field label="Alias para transferencias (opcional)" hint="Solo se lo mostramos a quien quiera reservar y tenga un saldo pendiente.">
-              <Input value={d.transfer_alias} onChange={(e) => cambiar({ transfer_alias: e.target.value }, "alias")} placeholder="tu.alias.mp" autoCapitalize="none" autoCorrect="off" maxLength={60} />
+              <Input className={chico} value={d.transfer_alias} onChange={(e) => cambiar({ transfer_alias: e.target.value }, "alias")} placeholder="tu.alias.mp" autoCapitalize="none" autoCorrect="off" maxLength={60} />
             </Field>
-          </>
-        )}
-        {parte !== "portada" && !oculta && sinContenido[parte] && <Nota>{sinContenido[parte]}: por ahora esta sección no aparece en tu sitio.</Nota>}
-      </Card>
+          </Bloque>
+          {bloqueMostrar}
+        </>
+      )}
     </div>
   );
 
@@ -555,40 +626,45 @@ export default function MiSitio() {
       </button>
 
       {/* Barra de herramientas */}
-      <div className="lg:sticky top-0 z-20 -mx-5 px-5 lg:-mx-10 lg:px-10 py-3 mt-3 bg-hueso/90 backdrop-blur-xl flex flex-wrap items-center gap-2">
-        <div className="w-full lg:w-[360px]">
+      <div className="md:sticky top-0 z-20 -mx-5 px-5 lg:-mx-10 lg:px-10 py-3 mt-3 bg-hueso/90 backdrop-blur-xl flex flex-wrap items-center gap-2">
+        <div className="w-full md:w-[300px] lg:w-[360px]">
           <Segmented label="Modo" value={modo} onChange={setModo} options={[{ value: "editar", label: "Editar" }, { value: "tema", label: "Tema" }, { value: "organizar", label: "Organizar" }]} />
         </div>
         <div className="flex items-center">
           <IconButton label="Deshacer" disabled={!h.pasado.length} onClick={deshacer} className="disabled:opacity-30"><Undo2 className="size-[18px]" /></IconButton>
           <IconButton label="Rehacer" disabled={!h.futuro.length} onClick={rehacer} className="disabled:opacity-30"><Redo2 className="size-[18px]" /></IconButton>
         </div>
-        <div className="hidden lg:flex p-1 rounded-[14px] bg-hueso-2 ml-auto" role="radiogroup" aria-label="Tamaño de la vista previa">
+        <div className="hidden md:flex p-1 rounded-[14px] bg-hueso-2 ml-auto" role="radiogroup" aria-label="Tamaño de la vista previa">
           {[{ v: false, I: Smartphone, l: "Vista de celular" }, { v: true, I: Monitor, l: "Vista de escritorio" }].map(({ v, I, l }) => (
             <button key={l} type="button" role="radio" aria-checked={compu === v} aria-label={l} title={l} onClick={() => setCompu(v)}
               className={cx("size-10 grid place-items-center rounded-[10px] transition-colors", compu === v ? "bg-tarjeta text-tinta shadow-[0_1px_3px_rgba(18,18,18,0.12)]" : "text-tinta-3 hover:text-tinta")}><I className="size-[18px]" /></button>
           ))}
         </div>
-        <a href={link} target="_blank" rel="noreferrer" className="hidden lg:inline-flex items-center gap-1.5 h-12 px-4 rounded-[var(--radius-boton)] bg-tarjeta border border-linea shadow-card text-[15px] font-semibold hover:border-gris transition-colors">Vista previa <ArrowUpRight className="size-4" /></a>
-        <Button variant="secundario" className="lg:hidden ml-auto" onClick={() => setVerPrevia(true)}><Eye className="size-4" /> Ver cómo queda</Button>
-        <Button variant="acento" className="max-lg:hidden" loading={guardando === "todo"} disabled={!sucio} onClick={guardar}>Guardar</Button>
+        <a href={link} target="_blank" rel="noreferrer" aria-label="Abrir mi sitio en otra pestaña" title="Abrir mi sitio en otra pestaña"
+          className="hidden md:inline-flex items-center justify-center gap-1.5 h-12 px-3.5 xl:px-4 rounded-[var(--radius-boton)] bg-tarjeta border border-linea shadow-card text-[15px] font-semibold hover:border-gris transition-colors">
+          <span className="hidden xl:inline">Abrir</span> <ArrowUpRight className="size-4" />
+        </a>
+        <Button variant="secundario" className="md:hidden ml-auto" onClick={() => setVerPrevia(true)}><Eye className="size-4" /> Ver cómo queda</Button>
+        <Button variant="acento" className="max-md:hidden" loading={guardando === "todo"} disabled={!sucio} onClick={guardar}>Guardar</Button>
       </div>
 
-      <div className="lg:grid lg:grid-cols-[380px_minmax(0,1fr)] lg:gap-8 lg:items-start mt-1">
+      <div className="md:grid md:grid-cols-[minmax(0,340px)_minmax(0,1fr)] lg:grid-cols-[380px_minmax(0,1fr)] md:gap-6 lg:gap-8 md:items-start mt-1">
         <div className="min-w-0">
           {modo === "editar" ? panelEditar : modo === "tema" ? panelTema : panelOrganizar}
-          {sucio && <p className="text-[13px] text-tinta-3 mt-4 flex items-center gap-2 max-lg:pb-16"><span className="size-2 shrink-0 rounded-full bg-acento" />Tenés cambios sin guardar. Tus clientes todavía ven la versión anterior.</p>}
+          {sucio && <p className="text-[13px] text-tinta-3 mt-4 flex items-center gap-2 max-md:pb-16"><span className="size-2 shrink-0 rounded-full bg-acento" />Tenés cambios sin guardar. Tus clientes todavía ven la versión anterior.</p>}
         </div>
-        {escritorio && (
-          <div className="sticky top-[84px]">
-            <VistaPrevia slug={b.slug} datos={datosPrevia} foco={modo === "editar" ? (parte === "portada" ? "inicio" : parte) : ""} compu={compu} className="h-[calc(100dvh-124px)]" />
+        {alLado && (
+          <div className="sticky top-[80px] min-w-0">
+            <VistaPrevia slug={b.slug} datos={datosPrevia} compu={compu} parte={modo === "editar" ? parte : undefined} foco={foco}
+              margen={escritorio ? 104 : 196} onElegir={(p) => p in PARTES && abrirParte(p as ParteId, true)} />
+            <p className="text-[12px] text-tinta-3 text-center mt-2.5">Tocá una parte de la vista previa para editarla.</p>
           </div>
         )}
       </div>
 
       {/* Guardar en el celu: barra flotante arriba de la navegación, solo si hay cambios */}
       {sucio && !verPrevia && (
-        <div className="lg:hidden fixed z-30 inset-x-3 bottom-[calc(92px+env(safe-area-inset-bottom))] h-[60px] pl-4 pr-1.5 rounded-[18px] bg-tinta text-white shadow-flota flex items-center gap-1 animate-sube">
+        <div className="md:hidden fixed z-30 inset-x-3 bottom-[calc(92px+env(safe-area-inset-bottom))] h-[60px] pl-4 pr-1.5 rounded-[18px] bg-tinta text-white shadow-flota flex items-center gap-1 animate-sube">
           <p className="flex-1 text-[14px] font-medium">Cambios sin guardar</p>
           <button type="button" onClick={() => { ultima.current.clave = ""; setH((x) => ({ pasado: [...x.pasado, x.d], d: base, futuro: [] })); }}
             className="h-11 px-3 rounded-[var(--radius-boton)] text-[14px] font-medium text-white/70 hover:text-white">Descartar</button>
@@ -596,21 +672,15 @@ export default function MiSitio() {
         </div>
       )}
 
-      {/* Vista previa en el celu: pantalla completa */}
-      {verPrevia && !escritorio && (
+      {/* Vista previa en el celu: pantalla completa, y ahí la página se usa de verdad */}
+      {verPrevia && !alLado && (
         <div role="dialog" aria-modal="true" aria-label="Vista previa" className="fixed inset-0 z-50 bg-hueso flex flex-col animate-aparece">
           <div className="shrink-0 h-14 pl-2 pr-3 flex items-center gap-1 border-b border-linea">
             <IconButton label="Volver a editar" onClick={() => setVerPrevia(false)}><ArrowLeft className="size-5" /></IconButton>
             <p className="font-semibold flex-1">Así lo ven tus clientes</p>
             {sucio && <span className="text-[12px] font-semibold text-alerta bg-alerta-suave h-[26px] px-2.5 rounded-full inline-flex items-center">Sin guardar</span>}
           </div>
-          <iframe title="Vista previa de tu sitio" src={`/r/${b.slug}/?vista=1`} className="flex-1 w-full border-0"
-            ref={(el) => {
-              if (!el) return;
-              const m = (e: MessageEvent) => { if (e.source === el.contentWindow && e.data?.type === "sitio:listo") el.contentWindow?.postMessage({ type: "sitio:borrador", ...datosPrevia }, location.origin); };
-              window.addEventListener("message", m);
-              return () => window.removeEventListener("message", m);
-            }} />
+          <VistaPrevia lleno slug={b.slug} datos={datosPrevia} className="flex-1 min-h-0" />
         </div>
       )}
 

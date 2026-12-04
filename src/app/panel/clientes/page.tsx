@@ -17,26 +17,35 @@ const VIVO_LISTA = ["clients"] as const;
 const VIVO_FICHA = ["clients", "appointments", "payments"] as const;
 
 function Lista() {
-  const { business } = useBusiness();
+  const { business, gestor, proId } = useBusiness();
   const [q, setQ] = useState("");
   const [items, setItems] = useState<Client[] | null>(null);
   const [vivo, setVivo] = useState(0);
   useLive(business!.id, VIVO_LISTA, () => setVivo((n) => n + 1));
   useEffect(() => {
     const t = setTimeout(async () => {
-      let qb = supabase.from("clients").select("*").eq("business_id", business!.id).order("name").limit(200);
       const term = q.trim().replace(/[%,()]/g, "");
+      if (!gestor) {
+        // el profesional ve solo a quienes atendió (o tiene agendados) él
+        const { data } = await supabase.from("appointments").select("clients(*)").eq("business_id", business!.id).eq("professional_id", proId ?? "").not("client_id", "is", null).limit(1000);
+        const vistos = new Map<string, Client>();
+        for (const f of (data ?? []) as unknown as { clients: Client | null }[]) if (f.clients) vistos.set(f.clients.id, f.clients);
+        const b = term.toLowerCase();
+        setItems([...vistos.values()].filter((c) => !b || [c.name, c.phone, c.email].some((x) => x?.toLowerCase().includes(b))).sort((a, z) => a.name.localeCompare(z.name)));
+        return;
+      }
+      let qb = supabase.from("clients").select("*").eq("business_id", business!.id).order("name").limit(200);
       if (term) qb = qb.or(`name.ilike.%${term}%,phone.ilike.%${term}%,email.ilike.%${term}%`);
       const { data } = await qb;
       setItems((data ?? []) as Client[]);
     }, q ? 200 : 0);
     return () => clearTimeout(t);
-  }, [q, business, vivo]);
+  }, [q, business, vivo, gestor, proId]);
 
   const buscando = q.trim().length > 0;
   return (
     <div className="space-y-5 max-w-[680px]">
-      <PageHeader eyebrow="Clientes" title="Tu gente" />
+      <PageHeader eyebrow="Clientes" title={gestor ? "Tu gente" : "Tus clientes"} />
       <div className="relative">
         <Search className="size-[18px] text-tinta-3 absolute left-4 top-[17px] pointer-events-none" />
         <Input className="px-11" value={q} onChange={(e) => setQ(e.target.value)} placeholder="Buscar por nombre, celular o mail" aria-label="Buscar clientes" />
@@ -46,7 +55,7 @@ function Lista() {
         <Card>
           {buscando
             ? <Empty img={ICONO.lupa} title="No encontramos a nadie" text={`Nada coincide con “${q.trim()}”. Probá con otro nombre o con el celular.`} />
-            : <Empty img={ICONO.clientes} title="Acá van a estar tus clientes" text="Se suman solos cuando reservan por tu link o cuando les cargás un turno." />}
+            : <Empty img={ICONO.clientes} title="Acá van a estar tus clientes" text={gestor ? "Se suman solos cuando reservan por tu link o cuando les cargás un turno." : "Aparecen los que atendés vos, apenas tengan un turno con vos."} />}
         </Card>
       ) : (
         <>

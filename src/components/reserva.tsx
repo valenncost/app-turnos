@@ -1,12 +1,13 @@
 "use client";
 import { useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
-import { ArrowLeft, ArrowRight, Check, ChevronRight, Clock, Copy, X } from "lucide-react";
+import { ArrowLeft, ArrowRight, CalendarPlus, Check, ChevronRight, Clock, Copy, X } from "lucide-react";
 import { toast } from "sonner";
 import { supabase, errorMsg } from "@/lib/supabase";
 import { addDays, dayLong, dayNum, duration, localDate, money, timeOf, waLink, weekdayShort } from "@/lib/format";
 import { ICONO } from "@/lib/rubros";
-import type { Preseleccion, Publico } from "@/lib/sitio";
+import { normalizarSitio, porCategoria, serviciosDelSitio, type Preseleccion, type Publico } from "@/lib/sitio";
+import { bajarIcs, googleCalendar, type Evento } from "@/lib/agenda";
 import { Avatar, Empty, Field, Icon3D, IconButton, Img, Input, Sheet, Skeleton, StatusPill, WhatsAppButton, btnBase, btnSize, cx } from "./ui";
 import { LogoMini } from "./sitio-publico";
 
@@ -47,6 +48,12 @@ export function Reserva({ data, pre, vista, onClose }: { data: Publico; pre: Pre
   useEffect(() => { cuerpo.current?.scrollTo({ top: 0 }); }, [step, done]);
 
   const svc = data.services.find((s) => s.id === serviceId);
+  // mismo orden que en la web; si hay más de una categoría, van agrupados
+  const grupos = useMemo(() => {
+    const sitio = normalizarSitio(b.site);
+    const cats = porCategoria(serviciosDelSitio(data.services, sitio, true));
+    return cats.filter((g) => g.cat).length > 1 ? cats : [{ cat: null, items: cats.flatMap((g) => g.items) }];
+  }, [data.services, b.site]);
   const dias = useMemo(() => Array.from({ length: b.days_ahead ?? 14 }, (_, i) => addDays(localDate(), i)), [b.days_ahead]);
 
   useEffect(() => {
@@ -131,8 +138,12 @@ export function Reserva({ data, pre, vista, onClose }: { data: Publico; pre: Pre
                   <div className="flex justify-between gap-4 pt-3 border-t border-linea"><dt className="text-tinta-3">Precio</dt><dd className="num font-semibold text-right">{money(svc.price)}</dd></div>
                 </dl>
               </div>
+              <AgregarAlCalendario evento={{
+                titulo: `${svc.name} en ${b.name}`, inicio: slot.starts_at, fin: new Date(new Date(slot.starts_at).getTime() + svc.duration_min * 60000).toISOString(),
+                lugar: b.address, detalle: `${pro && varios ? `Con ${pro.name}. ` : ""}Para cambiarlo o cancelarlo: ${typeof window !== "undefined" ? window.location.origin : ""}/turno/${done.token}`, uid: done.token,
+              }} />
               <div className="space-y-2">
-                <Link href={`/turno/${done.token}`} className={cx(btnBase, btnSize.lg, marca, "w-full")}>Ver o cancelar mi turno</Link>
+                <Link href={`/turno/${done.token}`} className={cx(btnBase, btnSize.lg, marca, "w-full")}>Ver, cambiar o cancelar mi turno</Link>
                 <button type="button" onClick={onClose} className={cx(btnBase, btnSize.md, "w-full text-tinta-2 hover:bg-hueso-2")}>Listo</button>
               </div>
               <p className="text-[13px] text-tinta-3 text-center">Lo encontrás cuando quieras en “Mis turnos”, arriba de todo.</p>
@@ -162,16 +173,21 @@ export function Reserva({ data, pre, vista, onClose }: { data: Publico; pre: Pre
                 <section className="space-y-2.5">
                   <h2 className={h2}>¿Qué te querés hacer?</h2>
                   {data.services.length === 0 && <Empty img={ICONO.reloj} title="Todavía no hay servicios" text="Este negocio está terminando de armar su agenda. Volvé a probar en un rato." />}
-                  {data.services.map((s, i) => (
-                    <button key={s.id} type="button" onClick={() => { setServiceId(s.id); setSlot(null); setStep(pasos[1]); }}
-                      style={{ "--i": i } as React.CSSProperties} className={cx(opcion, "escalona min-h-[72px]", s.id === serviceId && "!border-marca")}>
-                      <span className="flex-1 min-w-0">
-                        <span className="block font-semibold tracking-[-0.01em]">{s.name}</span>
-                        <span className="text-[13px] text-tinta-3 flex items-center gap-1 mt-0.5"><Clock className="size-3.5" />{duration(s.duration_min)}</span>
-                      </span>
-                      <span className="num font-semibold text-[17px] tracking-[-0.02em]">{money(s.price)}</span>
-                      <ChevronRight className="size-5 text-gris -ml-1" />
-                    </button>
+                  {grupos.map((g, gi) => (
+                    <div key={g.cat ?? "resto"} className="space-y-2.5">
+                      {grupos.length > 1 && <p className={cx("eyebrow", gi > 0 && "pt-3")}>{g.cat ?? "Otros"}</p>}
+                      {g.items.map((s, i) => (
+                        <button key={s.id} type="button" onClick={() => { setServiceId(s.id); setSlot(null); setStep(pasos[1]); }}
+                          style={{ "--i": gi * 3 + i } as React.CSSProperties} className={cx(opcion, "escalona min-h-[72px]", s.id === serviceId && "!border-marca")}>
+                          <span className="flex-1 min-w-0">
+                            <span className="block font-semibold tracking-[-0.01em]">{s.name}</span>
+                            <span className="text-[13px] text-tinta-3 flex items-center gap-1 mt-0.5"><Clock className="size-3.5" />{duration(s.duration_min)}</span>
+                          </span>
+                          <span className="num font-semibold text-[17px] tracking-[-0.02em]">{money(s.price)}</span>
+                          <ChevronRight className="size-5 text-gris -ml-1" />
+                        </button>
+                      ))}
+                    </div>
                   ))}
                 </section>
               )}
@@ -258,6 +274,17 @@ export function Reserva({ data, pre, vista, onClose }: { data: Publico; pre: Pre
           )}
         </div>
       </div>
+    </div>
+  );
+}
+
+/** "Agregar a mi calendario": baja el .ics (Apple, Outlook) o abre Google Calendar */
+export function AgregarAlCalendario({ evento, className }: { evento: Evento; className?: string }) {
+  const b = "flex-1 inline-flex items-center justify-center gap-2 h-12 px-3 rounded-[var(--radius-boton)] bg-tarjeta border border-linea text-[14px] font-semibold tracking-[-0.01em] whitespace-nowrap transition-[border-color,transform] duration-150 hover:border-gris active:scale-[0.97]";
+  return (
+    <div className={cx("flex gap-2", className)}>
+      <button type="button" onClick={() => bajarIcs(evento)} className={b}><CalendarPlus className="size-[18px]" /> Agregar a mi calendario</button>
+      <a href={googleCalendar(evento)} target="_blank" rel="noreferrer" className={cx(b, "!flex-none")} aria-label="Agregar a Google Calendar">Google</a>
     </div>
   );
 }

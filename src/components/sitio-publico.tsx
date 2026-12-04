@@ -5,12 +5,16 @@ import { duration, money, waLink } from "@/lib/format";
 import { RUBROS, rubroIcon } from "@/lib/rubros";
 import { APP_NAME } from "@/lib/brand";
 import {
-  PARTES, comoLlegar, estadoAhora, horariosAgrupados, mapaEmbed, normalizarSitio, tituloDe,
+  PARTES, botonDe, comoLlegar, estadoAhora, horariosAgrupados, mapaEmbed, normalizarSitio, porCategoria, serviciosDelSitio, tituloDe, ve,
   type Preseleccion, type Publico, type SeccionId, type Sitio,
 } from "@/lib/sitio";
-import { Icon3D, Img, WhatsAppButton, cx } from "./ui";
+import { Icon3D, Img, WhatsAppButton, WhatsAppIcon, cx } from "./ui";
 
 type Reservar = (pre?: Preseleccion) => void;
+/** Con las reservas online apagadas, los botones de reservar pasan a ser un chat de WhatsApp */
+const consulta = (data: Publico, que?: string) =>
+  waLink(data.business.whatsapp, `Hola! Quiero sacar un turno${que ? ` para ${que}` : ""} en ${data.business.name}.`);
+export const reservaOnline = (data: Publico) => data.business.online_booking !== false;
 const ANCHO = "mx-auto w-full max-w-[1120px] px-5";
 const btnMarca = "inline-flex items-center justify-center gap-2 rounded-[var(--radius-boton)] bg-marca text-marca-texto font-semibold tracking-[-0.01em] whitespace-nowrap transition-[transform,filter] duration-150 hover:brightness-110 active:scale-[0.97]";
 const chip = "inline-flex items-center justify-center gap-2 h-11 px-3.5 rounded-[var(--radius-boton)] border text-[14px] font-medium whitespace-nowrap transition-[border-color,background-color] duration-150";
@@ -22,8 +26,8 @@ export function seccionesVisibles(data: Publico, sitio: Sitio): SeccionId[] {
     servicios: true,
     galeria: (b.gallery ?? []).length > 0,
     equipo: data.professionals.length > 1 || data.professionals.some((p) => p.photo_url),
-    ubicacion: Boolean(b.address) || data.hours.length > 0,
-    contacto: Boolean(waLink(b.whatsapp)) || Boolean(b.instagram),
+    ubicacion: Boolean(b.address) || (data.hours.length > 0 && ve(sitio, "ubicacion", "horarios")),
+    contacto: (Boolean(waLink(b.whatsapp)) && ve(sitio, "contacto", "whatsapp")) || (Boolean(b.instagram) && ve(sitio, "contacto", "instagram")),
   };
   return sitio.order.filter((s) => hay[s] && !sitio.hidden.includes(s));
 }
@@ -41,6 +45,8 @@ export function SitioPublico({ data, onReservar, onMisTurnos }: { data: Publico;
   const sitio = normalizarSitio(b.site);
   const visibles = seccionesVisibles(data, sitio);
   const anclas = visibles.filter((s) => s !== "contacto");
+  const online = reservaOnline(data);
+  const wa = consulta(data);
   return (
     <>
       <header className="sticky top-0 z-30 bg-hueso/85 backdrop-blur-xl border-b border-linea">
@@ -56,25 +62,27 @@ export function SitioPublico({ data, onReservar, onMisTurnos }: { data: Publico;
             className="h-11 px-3 inline-flex items-center gap-2 rounded-[var(--radius-boton)] text-[14px] font-medium text-tinta-2 hover:text-tinta hover:bg-hueso-2 transition-colors shrink-0">
             <CalendarCheck className="size-[18px]" /><span className="hidden sm:inline">Mis turnos</span>
           </button>
-          <button type="button" onClick={() => onReservar()} className={cx(btnMarca, "h-11 px-4 text-[14px] shrink-0")}>Reservar</button>
+          {online ? <button type="button" onClick={() => onReservar()} className={cx(btnMarca, "h-11 px-4 text-[14px] shrink-0")}>Reservar</button>
+            : wa && <WhatsAppButton href={wa} size="sm" className="shrink-0">Escribinos</WhatsAppButton>}
         </div>
       </header>
 
       <Portada data={data} sitio={sitio} onReservar={onReservar} ubicacionVisible={visibles.includes("ubicacion")} />
 
       {visibles.map((s) => {
-        const titulo = tituloDe(sitio, s), desc = sitio.textos[s]?.descripcion, forma = sitio.layouts[s];
-        if (s === "contacto") return <Contacto key={s} data={data} titulo={titulo} desc={desc} forma={forma} />;
+        const titulo = tituloDe(sitio, s), desc = sitio.textos[s]?.descripcion, sup = sitio.textos[s]?.superior, forma = sitio.layouts[s];
+        if (s === "contacto") return <Contacto key={s} data={data} sitio={sitio} titulo={titulo} desc={desc} sup={sup} forma={forma} />;
         return (
-          <section key={s} id={s} className={cx(ANCHO, "scroll-mt-24 mt-16 lg:mt-24")}>
+          <section key={s} id={s} data-parte={s} className={cx(ANCHO, "scroll-mt-24 mt-16 lg:mt-24")}>
             <div className="mb-5 lg:mb-7">
+              {sup && <p className="uppercase tracking-[0.12em] text-[12px] font-semibold text-tinta-3 mb-2">{sup}</p>}
               <h2 className="titular text-[28px] lg:text-[36px] leading-[1.1]">{titulo}</h2>
               {desc && <p className="text-tinta-2 mt-2 max-w-[560px]">{desc}</p>}
             </div>
-            {s === "servicios" && <Servicios data={data} forma={forma} onReservar={onReservar} />}
+            {s === "servicios" && <Servicios data={data} sitio={sitio} forma={forma} onReservar={onReservar} />}
             {s === "galeria" && <Galeria fotos={b.gallery ?? []} forma={forma} />}
-            {s === "equipo" && <Equipo data={data} forma={forma} onReservar={onReservar} />}
-            {s === "ubicacion" && <Ubicacion data={data} forma={forma} />}
+            {s === "equipo" && <Equipo data={data} sitio={sitio} forma={forma} onReservar={onReservar} />}
+            {s === "ubicacion" && <Ubicacion data={data} sitio={sitio} forma={forma} />}
           </section>
         );
       })}
@@ -93,16 +101,18 @@ export function SitioPublico({ data, onReservar, onMisTurnos }: { data: Publico;
 function Portada({ data, sitio, onReservar, ubicacionVisible }: { data: Publico; sitio: Sitio; onReservar: Reservar; ubicacionVisible: boolean }) {
   const b = data.business;
   const forma = sitio.layouts.portada;
-  const estado = estadoAhora(data.hours);
+  const estado = ve(sitio, "portada", "estado") ? estadoAhora(data.hours) : null;
   const rubro = RUBROS.find((r) => r.id === b.rubro && r.id !== "otro")?.label;
   const superior = sitio.textos.portada?.superior?.trim() || rubro;
-  const wa = waLink(b.whatsapp);
+  const online = reservaOnline(data);
+  const wa = ve(sitio, "portada", "whatsapp") && online ? waLink(b.whatsapp) : null;
+  const waReserva = consulta(data);
   const sobre = forma === "fondo"; // el texto va arriba de la foto (o del color de marca)
   const centro = forma === "centrada";
   const claro = sobre ? (b.cover_url ? "text-white" : "text-marca-texto") : "";
 
   const arte = b.cover_url
-    ? <Img src={b.cover_url} alt={`Foto de ${b.name}`} className="size-full object-cover" />
+    ? <Img src={b.cover_url} alt={`Foto de ${b.name}`} className="size-full object-cover" style={{ objectPosition: `${sitio.encuadre.x}% ${sitio.encuadre.y}%` }} />
     : (
       <div className="relative size-full bg-marca grid place-items-center overflow-hidden">
         <div aria-hidden className="absolute inset-0 bg-[radial-gradient(90%_70%_at_100%_0%,rgb(255_255_255/0.16),transparent_60%)]" />
@@ -125,17 +135,19 @@ function Portada({ data, sitio, onReservar, ubicacionVisible }: { data: Publico;
       <h1 className="titular text-[42px] leading-[1.02] lg:text-[68px] mt-3 lg:mt-4 break-words">{b.name}</h1>
       {b.description && <p className={cx("text-[17px] lg:text-[19px] leading-snug mt-3 lg:mt-5 max-w-[520px]", sobre ? "opacity-85" : "text-tinta-2")}>{b.description}</p>}
       <div className={cx("flex flex-wrap gap-2 mt-6 lg:mt-8", centro && "justify-center")}>
-        <button type="button" onClick={() => onReservar()} className={cx(btnMarca, "h-14 px-6 text-[16px] max-sm:w-full", sobre && !b.cover_url && "!bg-marca-texto !text-marca")}>
-          Reservar turno <ArrowRight className="size-[18px]" />
-        </button>
+        {online ? (
+          <button type="button" onClick={() => onReservar()} className={cx(btnMarca, "h-14 px-6 text-[16px] max-sm:w-full", sobre && !b.cover_url && "!bg-marca-texto !text-marca")}>
+            {botonDe(sitio, "portada")} <ArrowRight className="size-[18px]" />
+          </button>
+        ) : waReserva && <WhatsAppButton href={waReserva} size="lg" className="max-sm:w-full">Escribinos por WhatsApp</WhatsAppButton>}
         {wa && <WhatsAppButton href={wa} size="sm" className="!h-11 sm:!h-14 sm:px-5">WhatsApp</WhatsAppButton>}
-        {b.address && (
+        {b.address && ve(sitio, "portada", "ubicacion") && (
           <a href={ubicacionVisible ? "#ubicacion" : comoLlegar(b.address, b.lat, b.lng)} {...(ubicacionVisible ? {} : { target: "_blank", rel: "noreferrer" })}
             className={cx(chip, "sm:h-14 sm:px-5", sobre ? "border-current/25 bg-white/10 backdrop-blur hover:bg-white/20" : "border-linea bg-tarjeta hover:border-gris")}>
             <MapPin className="size-4" />Ubicación
           </a>
         )}
-        {b.instagram && (
+        {b.instagram && ve(sitio, "portada", "instagram") && (
           <a href={`https://instagram.com/${b.instagram}`} target="_blank" rel="noreferrer"
             className={cx(chip, "sm:h-14 sm:px-5", sobre ? "border-current/25 bg-white/10 backdrop-blur hover:bg-white/20" : "border-linea bg-tarjeta hover:border-gris")}>
             <AtSign className="size-4" />{b.instagram}
@@ -146,7 +158,7 @@ function Portada({ data, sitio, onReservar, ubicacionVisible }: { data: Publico;
   );
 
   if (sobre) return (
-    <section id="inicio" className="relative isolate scroll-mt-16 lg:mx-auto lg:max-w-[1120px] lg:px-5 lg:pt-6">
+    <section id="inicio" data-parte="portada" className="relative isolate scroll-mt-16 lg:mx-auto lg:max-w-[1120px] lg:px-5 lg:pt-6">
       <div className="relative min-h-[520px] lg:min-h-[560px] flex items-end lg:rounded-[32px] overflow-hidden">
         <div className="absolute inset-0 -z-10">{arte}</div>
         {b.cover_url && <div aria-hidden className="absolute inset-0 -z-10 bg-gradient-to-t from-black/80 via-black/35 to-black/10" />}
@@ -155,13 +167,13 @@ function Portada({ data, sitio, onReservar, ubicacionVisible }: { data: Publico;
     </section>
   );
   if (centro) return (
-    <section id="inicio" className={cx(ANCHO, "scroll-mt-16 pt-10 lg:pt-16")}>
+    <section id="inicio" data-parte="portada" className={cx(ANCHO, "scroll-mt-16 pt-10 lg:pt-16")}>
       {texto}
       <div className="mt-9 lg:mt-12 rounded-[24px] lg:rounded-[32px] overflow-hidden aspect-[16/10] lg:aspect-[21/9] border border-linea">{arte}</div>
     </section>
   );
   return (
-    <section id="inicio" className="scroll-mt-16 lg:mx-auto lg:max-w-[1120px] lg:px-5 lg:py-14 lg:grid lg:grid-cols-2 lg:gap-14 lg:items-center">
+    <section id="inicio" data-parte="portada" className="scroll-mt-16 lg:mx-auto lg:max-w-[1120px] lg:px-5 lg:py-14 lg:grid lg:grid-cols-2 lg:gap-14 lg:items-center">
       <div className={cx("lg:order-2 lg:rounded-[32px] overflow-hidden lg:aspect-[5/4]", b.cover_url ? "h-[250px] lg:h-auto" : "h-[168px] lg:h-auto")}>{arte}</div>
       <div className="px-5 lg:px-0 pt-7 lg:pt-0">{texto}</div>
     </section>
@@ -169,33 +181,71 @@ function Portada({ data, sitio, onReservar, ubicacionVisible }: { data: Publico;
 }
 
 /* ---------- Servicios ---------- */
-function Servicios({ data, forma, onReservar }: { data: Publico; forma: string; onReservar: Reservar }) {
-  if (data.services.length === 0) return <p className="rounded-[var(--radius-card)] border border-dashed border-gris/60 p-6 text-tinta-3">Todavía no hay servicios cargados. Volvé a probar en un rato.</p>;
-  if (forma === "tarjetas") return (
-    <div className="grid grid-cols-2 lg:grid-cols-3 gap-3">
-      {data.services.map((s) => (
-        <button key={s.id} type="button" onClick={() => onReservar({ serviceId: s.id })}
-          className="group flex flex-col text-left bg-tarjeta border border-linea shadow-card rounded-[20px] p-4 transition-[border-color,box-shadow,transform] duration-200 hover:border-gris hover:shadow-flota active:scale-[0.98]">
-          <span className="font-semibold tracking-[-0.01em] leading-snug">{s.name}</span>
-          <span className="text-[13px] text-tinta-3 flex items-center gap-1 mt-1"><Clock className="size-3.5" />{duration(s.duration_min)}</span>
-          <span className="num text-[22px] font-semibold tracking-[-0.03em] mt-auto pt-5">{money(s.price)}</span>
-          <span className={cx(btnMarca, "h-10 text-[14px] mt-3 w-full")}>Reservar</span>
-        </button>
-      ))}
-    </div>
-  );
+type Svc = Publico["services"][number];
+/** Cada servicio es un botón que abre la reserva; con las reservas apagadas, un link a WhatsApp (o nada) */
+function Fila({ s, data, onReservar, className, children }: { s: Svc; data: Publico; onReservar: Reservar; className: string; children: React.ReactNode }) {
+  if (reservaOnline(data)) return <button type="button" onClick={() => onReservar({ serviceId: s.id })} className={cx("text-left", className)}>{children}</button>;
+  const wa = consulta(data, s.name);
+  return wa ? <a href={wa} target="_blank" rel="noreferrer" className={className}>{children}</a> : <div className={className}>{children}</div>;
+}
+function Servicios({ data, sitio, forma, onReservar }: { data: Publico; sitio: Sitio; forma: string; onReservar: Reservar }) {
+  const lista = serviciosDelSitio(data.services, sitio);
+  if (lista.length === 0) return <p className="rounded-[var(--radius-card)] border border-dashed border-gris/60 p-6 text-tinta-3">Todavía no hay servicios cargados. Volvé a probar en un rato.</p>;
+  const precios = ve(sitio, "servicios", "precios"), dur = ve(sitio, "servicios", "duracion");
+  const online = reservaOnline(data);
+  const boton = botonDe(sitio, "servicios");
+  const cats = porCategoria(lista);
+  const grupos = ve(sitio, "servicios", "categorias") && cats.filter((g) => g.cat).length > 1 ? cats : [{ cat: null, items: lista }];
+
+  const accion = (cls: string) => online ? <span className={cx(btnMarca, cls)}>{boton}</span>
+    : consulta(data) ? <span className={cx("inline-flex items-center justify-center gap-1.5 rounded-[var(--radius-boton)] bg-whatsapp text-white font-semibold whitespace-nowrap", cls)}><WhatsAppIcon className="!size-4" />Consultar</span> : null;
+  const duracion = (s: Svc) => dur && <span className="text-[13px] text-tinta-3 flex items-center gap-1 mt-0.5"><Clock className="size-3.5" />{duration(s.duration_min)}</span>;
+
   return (
-    <div className="bg-tarjeta border border-linea shadow-card rounded-[var(--radius-card)] divide-y divide-linea overflow-hidden">
-      {data.services.map((s) => (
-        <button key={s.id} type="button" onClick={() => onReservar({ serviceId: s.id })}
-          className="group w-full flex items-center gap-3 sm:gap-5 px-4 sm:px-6 py-4 min-h-[76px] text-left transition-colors duration-150 hover:bg-hueso/60 active:bg-hueso">
-          <span className="flex-1 min-w-0">
-            <span className="block font-semibold tracking-[-0.01em] text-[16px] sm:text-[17px] leading-snug">{s.name}</span>
-            <span className="text-[13px] text-tinta-3 flex items-center gap-1 mt-0.5"><Clock className="size-3.5" />{duration(s.duration_min)}</span>
-          </span>
-          <span className="num font-semibold text-[16px] sm:text-[18px] tracking-[-0.02em]">{money(s.price)}</span>
-          <span className={cx(btnMarca, "h-9 px-3.5 text-[13px] group-hover:brightness-110")}>Reservar</span>
-        </button>
+    <div className="space-y-8">
+      {grupos.map((g) => (
+        <div key={g.cat ?? "resto"}>
+          {grupos.length > 1 && <h3 className="text-[13px] font-semibold uppercase tracking-[0.12em] text-tinta-3 mb-3">{g.cat ?? "Otros"}</h3>}
+          {forma === "tarjetas" ? (
+            <div className="grid grid-cols-2 lg:grid-cols-3 gap-3">
+              {g.items.map((s) => (
+                <Fila key={s.id} s={s} data={data} onReservar={onReservar} className="group flex flex-col bg-tarjeta border border-linea shadow-card rounded-[20px] p-4 transition-[border-color,box-shadow,transform] duration-200 hover:border-gris hover:shadow-flota active:scale-[0.98]">
+                  <span className="font-semibold tracking-[-0.01em] leading-snug">{s.name}</span>
+                  {duracion(s)}
+                  {precios && <span className="num text-[22px] font-semibold tracking-[-0.03em] mt-auto pt-5">{money(s.price)}</span>}
+                  {accion(cx("h-10 text-[14px] w-full", precios ? "mt-3" : "mt-auto !mt-5"))}
+                </Fila>
+              ))}
+            </div>
+          ) : forma === "carta" ? (
+            <div className="grid lg:grid-cols-2 gap-x-14">
+              {g.items.map((s) => (
+                <Fila key={s.id} s={s} data={data} onReservar={onReservar} className="group w-full flex items-baseline gap-3 py-3.5 min-h-[56px] border-b border-linea transition-colors duration-150 hover:border-tinta">
+                  <span className="min-w-0">
+                    <span className="block font-semibold tracking-[-0.01em] text-[17px] leading-snug">{s.name}</span>
+                    {dur && <span className="block text-[13px] text-tinta-3 mt-0.5">{duration(s.duration_min)}</span>}
+                  </span>
+                  <span aria-hidden className="flex-1 border-b border-dotted border-gris/70 translate-y-[-4px] min-w-6" />
+                  {precios ? <span className="num font-semibold text-[17px] tracking-[-0.02em]">{money(s.price)}</span>
+                    : <ArrowRight className="size-4 text-tinta-3 self-center transition-transform group-hover:translate-x-0.5" />}
+                </Fila>
+              ))}
+            </div>
+          ) : (
+            <div className="bg-tarjeta border border-linea shadow-card rounded-[var(--radius-card)] divide-y divide-linea overflow-hidden">
+              {g.items.map((s) => (
+                <Fila key={s.id} s={s} data={data} onReservar={onReservar} className="group w-full flex items-center gap-3 sm:gap-5 px-4 sm:px-6 py-4 min-h-[76px] transition-colors duration-150 hover:bg-hueso/60 active:bg-hueso">
+                  <span className="flex-1 min-w-0">
+                    <span className="block font-semibold tracking-[-0.01em] text-[16px] sm:text-[17px] leading-snug">{s.name}</span>
+                    {duracion(s)}
+                  </span>
+                  {precios && <span className="num font-semibold text-[16px] sm:text-[18px] tracking-[-0.02em]">{money(s.price)}</span>}
+                  {accion("h-9 px-3.5 text-[13px] group-hover:brightness-110")}
+                </Fila>
+              ))}
+            </div>
+          )}
+        </div>
       ))}
     </div>
   );
@@ -287,29 +337,47 @@ function Lightbox({ fotos, inicio, onClose }: { fotos: string[]; inicio: number;
 }
 
 /* ---------- Equipo ---------- */
-function Equipo({ data, forma, onReservar }: { data: Publico; forma: string; onReservar: Reservar }) {
+function Equipo({ data, sitio, forma, onReservar }: { data: Publico; sitio: Sitio; forma: string; onReservar: Reservar }) {
   const btn = "inline-flex items-center justify-center h-11 px-4 rounded-[var(--radius-boton)] border border-linea bg-tarjeta text-[14px] font-semibold tracking-[-0.01em] transition-[border-color,transform] duration-150 hover:border-tinta active:scale-[0.97]";
   const inicial = (name: string, cls: string) => <span aria-hidden className={cx("grid place-items-center bg-hueso-2 text-tinta-3 titular", cls)}>{name.trim()[0]?.toUpperCase()}</span>;
+  const fotos = ve(sitio, "equipo", "fotos");
+  const conBoton = ve(sitio, "equipo", "boton") && reservaOnline(data);
+  const boton = botonDe(sitio, "equipo");
+  const foto = (p: Publico["professionals"][number]) => (fotos ? p.photo_url : null);
   if (forma === "lista") return (
     <div className="bg-tarjeta border border-linea shadow-card rounded-[var(--radius-card)] divide-y divide-linea">
       {data.professionals.map((p) => (
         <div key={p.id} className="flex items-center gap-4 px-4 sm:px-6 py-3.5">
-          {p.photo_url ? <Img src={p.photo_url} alt="" loading="lazy" className="size-14 rounded-full object-cover" /> : inicial(p.name, "size-14 rounded-full text-[22px]")}
+          {foto(p) ? <Img src={foto(p)!} alt="" loading="lazy" className="size-14 rounded-full object-cover" /> : inicial(p.name, "size-14 rounded-full text-[22px]")}
           <p className="flex-1 min-w-0 font-semibold text-[17px] tracking-[-0.01em] truncate">{p.name}</p>
-          <button type="button" onClick={() => onReservar({ proId: p.id })} className={btn} aria-label={`Reservar con ${p.name}`}>Reservar</button>
+          {conBoton && <button type="button" onClick={() => onReservar({ proId: p.id })} className={btn} aria-label={`${boton} con ${p.name}`}>{boton}</button>}
         </div>
       ))}
+    </div>
+  );
+  if (forma === "circulos") return (
+    <div className="flex flex-wrap gap-x-6 gap-y-7 lg:gap-x-10">
+      {data.professionals.map((p) => {
+        const dentro = <>
+          {foto(p) ? <Img src={foto(p)!} alt="" loading="lazy" className="size-24 lg:size-28 rounded-full object-cover bg-hueso-2 transition-transform duration-300 ease-[var(--ease-salida)] group-hover:scale-[1.04]" /> : inicial(p.name, "size-24 lg:size-28 rounded-full text-[36px]")}
+          <span className="block font-semibold tracking-[-0.01em] mt-3 truncate max-w-28">{p.name}</span>
+          {conBoton && <span className="block text-[13px] text-tinta-3 underline underline-offset-4 decoration-linea group-hover:decoration-tinta group-hover:text-tinta transition-colors">{boton}</span>}
+        </>;
+        return conBoton
+          ? <button key={p.id} type="button" onClick={() => onReservar({ proId: p.id })} aria-label={`${boton} con ${p.name}`} className="group flex flex-col items-center text-center">{dentro}</button>
+          : <div key={p.id} className="group flex flex-col items-center text-center">{dentro}</div>;
+      })}
     </div>
   );
   return (
     <div className="grid grid-cols-2 lg:grid-cols-4 gap-x-3 gap-y-7 lg:gap-5">
       {data.professionals.map((p) => (
         <div key={p.id}>
-          {p.photo_url
-            ? <Img src={p.photo_url} alt={p.name} loading="lazy" className="w-full aspect-[4/5] object-cover rounded-[20px] bg-hueso-2" />
+          {foto(p)
+            ? <Img src={foto(p)!} alt={p.name} loading="lazy" className="w-full aspect-[4/5] object-cover rounded-[20px] bg-hueso-2" />
             : inicial(p.name, "w-full aspect-[4/5] rounded-[20px] text-[64px]")}
           <p className="font-semibold text-[17px] tracking-[-0.01em] mt-3 truncate">{p.name}</p>
-          <button type="button" onClick={() => onReservar({ proId: p.id })} className={cx(btn, "w-full mt-2.5")}><span className="truncate">Reservar con {p.name.split(" ")[0]}</span></button>
+          {conBoton && <button type="button" onClick={() => onReservar({ proId: p.id })} className={cx(btn, "w-full mt-2.5")}><span className="truncate">{boton} con {p.name.split(" ")[0]}</span></button>}
         </div>
       ))}
     </div>
@@ -317,11 +385,11 @@ function Equipo({ data, forma, onReservar }: { data: Publico; forma: string; onR
 }
 
 /* ---------- Ubicación y horarios ---------- */
-function Ubicacion({ data, forma }: { data: Publico; forma: string }) {
+function Ubicacion({ data, sitio, forma }: { data: Publico; sitio: Sitio; forma: string }) {
   const b = data.business;
-  const grupos = horariosAgrupados(data.hours);
-  const estado = estadoAhora(data.hours);
-  const conMapa = b.lat != null && b.lng != null;
+  const grupos = ve(sitio, "ubicacion", "horarios") ? horariosAgrupados(data.hours) : [];
+  const estado = ve(sitio, "ubicacion", "estado") ? estadoAhora(data.hours) : null;
+  const conMapa = b.lat != null && b.lng != null && ve(sitio, "ubicacion", "mapa");
   const lado = forma !== "arriba" && conMapa;
   const mapa = conMapa && (
     <div className={cx("rounded-[var(--radius-card)] overflow-hidden border border-linea bg-hueso-2", lado ? "h-[260px] lg:h-auto lg:min-h-[340px]" : "h-[260px] lg:h-[340px]")}>
@@ -337,7 +405,7 @@ function Ubicacion({ data, forma }: { data: Publico; forma: string }) {
             <p className="eyebrow">Dirección</p>
             <p className="text-[19px] font-semibold tracking-[-0.02em] mt-1.5">{b.address}</p>
             <a href={comoLlegar(b.address, b.lat, b.lng)} target="_blank" rel="noreferrer" className={cx(chip, "border-linea bg-tarjeta hover:border-tinta mt-4 font-semibold")}>
-              <Navigation className="size-4" />Cómo llegar
+              <Navigation className="size-4" />{botonDe(sitio, "ubicacion")}
             </a>
           </div>
         )}
@@ -363,26 +431,28 @@ function Ubicacion({ data, forma }: { data: Publico; forma: string }) {
 }
 
 /* ---------- Contacto ---------- */
-function Contacto({ data, titulo, desc, forma }: { data: Publico; titulo: string; desc?: string; forma: string }) {
+function Contacto({ data, sitio, titulo, desc, sup, forma }: { data: Publico; sitio: Sitio; titulo: string; desc?: string; sup?: string; forma: string }) {
   const b = data.business;
-  const wa = waLink(b.whatsapp, `Hola! Te escribo desde la web de ${b.name}.`);
+  const wa = ve(sitio, "contacto", "whatsapp") ? waLink(b.whatsapp, `Hola! Te escribo desde la web de ${b.name}.`) : null;
+  const ig = ve(sitio, "contacto", "instagram") ? b.instagram : null;
   const banda = forma !== "simple";
   const botones = (
     <div className="flex flex-wrap gap-2 shrink-0">
-      {wa && <WhatsAppButton href={wa} size="lg">Escribinos</WhatsAppButton>}
-      {b.instagram && (
-        <a href={`https://instagram.com/${b.instagram}`} target="_blank" rel="noreferrer"
+      {wa && <WhatsAppButton href={wa} size="lg">{botonDe(sitio, "contacto")}</WhatsAppButton>}
+      {ig && (
+        <a href={`https://instagram.com/${ig}`} target="_blank" rel="noreferrer"
           className={cx(chip, "!h-14 px-5 font-semibold", banda ? "border-current/25 hover:bg-white/10" : "border-linea bg-tarjeta hover:border-tinta")}>
-          <AtSign className="size-[18px]" />{b.instagram}
+          <AtSign className="size-[18px]" />{ig}
         </a>
       )}
     </div>
   );
   return (
-    <section id="contacto" className={cx(ANCHO, "scroll-mt-24 mt-16 lg:mt-24")}>
+    <section id="contacto" data-parte="contacto" className={cx(ANCHO, "scroll-mt-24 mt-16 lg:mt-24")}>
       <div className={cx("flex flex-col lg:flex-row lg:items-center justify-between gap-6",
         banda ? "rounded-[28px] bg-marca text-marca-texto p-7 lg:p-12" : "border-t border-linea pt-10")}>
         <div>
+          {sup && <p className={cx("uppercase tracking-[0.12em] text-[12px] font-semibold mb-2", banda ? "opacity-70" : "text-tinta-3")}>{sup}</p>}
           <h2 className="titular text-[28px] lg:text-[36px] leading-[1.1]">{titulo}</h2>
           {desc && <p className={cx("mt-2 max-w-[480px]", banda ? "opacity-80" : "text-tinta-2")}>{desc}</p>}
         </div>

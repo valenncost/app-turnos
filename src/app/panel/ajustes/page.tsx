@@ -1,18 +1,19 @@
 "use client";
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
-import { ArrowUpRight, LogOut, Paintbrush, Plus, Trash2 } from "lucide-react";
+import { ArrowUpRight, LogOut, Paintbrush } from "lucide-react";
 import { toast } from "sonner";
 import { supabase, errorMsg } from "@/lib/supabase";
-import { useBusiness } from "@/lib/useBusiness";
-import { loadCatalog, type Professional, type Service } from "@/lib/data";
+import { ROL, useBusiness } from "@/lib/useBusiness";
+import { loadCatalog, loadHorarios, type Horarios, type Professional, type Service } from "@/lib/data";
+import { aSemana, aTramos, conHorarioPropio, diaMal, type Semana } from "@/lib/agenda";
 import { duration } from "@/lib/format";
 import { ICONO, RUBROS, rubroIcon } from "@/lib/rubros";
-import { Avatar, Button, Card, Field, Icon3D, IconButton, Img, Input, PageHeader, Seccion, Skeleton, Toggle, cx, inputCls } from "@/components/ui";
-
-const DIAS = [{ n: 1, l: "Lunes" }, { n: 2, l: "Martes" }, { n: 3, l: "Miércoles" }, { n: 4, l: "Jueves" }, { n: 5, l: "Viernes" }, { n: 6, l: "Sábado" }, { n: 0, l: "Domingo" }];
-type Hour = { id?: string; weekday: number; opens: string; closes: string };
+import { Avatar, Button, Card, Field, Icon3D, Img, PageHeader, Seccion, Toggle, inputCls } from "@/components/ui";
+import { DIAS, EditorHorario } from "@/components/ajustes/horario-editor";
+import { SeccionServicios } from "@/components/ajustes/servicios";
+import { SeccionEquipo } from "@/components/ajustes/equipo";
 
 function Select({ label, value, onChange, options, fmt }: { label: string; value: number; onChange: (n: number) => void; options: number[]; fmt: (n: number) => string }) {
   const opts = options.includes(value) ? options : [...options, value].sort((a, b) => a - b);
@@ -24,84 +25,119 @@ function Select({ label, value, onChange, options, fmt }: { label: string; value
     </Field>
   );
 }
+const limite = (n: number) => (n === 0 ? "Último momento" : `${n} h antes`);
 
-const timeCls = "h-11 flex-1 min-w-0 max-w-[140px] px-3 rounded-xl border border-linea bg-white num font-medium outline-none transition-[border-color] hover:border-gris focus:border-tinta";
+function Cuenta() {
+  const router = useRouter();
+  const { user, rol } = useBusiness();
+  return (
+    <Seccion icon={ICONO.candado} title="Tu cuenta">
+      <Card className="p-4 flex items-center gap-3">
+        <span className="flex-1 min-w-0">
+          <span className="block text-[13px] text-tinta-3">Entraste como {ROL[rol].nombre.toLowerCase()}</span>
+          <span className="block font-medium truncate">{user?.email ?? "–"}</span>
+        </span>
+        <Button variant="secundario" size="sm" onClick={async () => { await supabase.auth.signOut(); router.replace("/ingresar/"); }}>
+          <LogOut className="size-4" /> Salir
+        </Button>
+      </Card>
+    </Seccion>
+  );
+}
+
+/** Lo que ve un profesional: su ficha, su horario y su cuenta. El resto lo maneja el dueño. */
+function MiCuenta() {
+  const { business, proId } = useBusiness();
+  const b = business!;
+  const [yo, setYo] = useState<Professional | null>(null);
+  const [horarios, setHorarios] = useState<Horarios | null>(null);
+  useEffect(() => {
+    loadCatalog(b.id).then((c) => setYo(c.professionals.find((p) => p.id === proId) ?? null));
+    loadHorarios(b.id).then(setHorarios);
+  }, [b.id, proId]);
+  const semana = horarios && proId ? aSemana(conHorarioPropio(horarios, proId) ? horarios.pros[proId] : horarios.local) : null;
+  return (
+    <div className="space-y-9 max-w-[680px]">
+      <PageHeader eyebrow={b.name} title="Mi cuenta" />
+      <div className="tarjeta-tinta rounded-[var(--radius-card)] flex items-center gap-4 p-4">
+        {yo?.photo_url ? <Img src={yo.photo_url} className="size-14 rounded-2xl object-cover" /> : <Avatar name={yo?.name ?? "·"} size={56} className="!rounded-2xl" />}
+        <span className="flex-1 min-w-0">
+          <span className="block font-semibold tracking-[-0.01em] truncate">{yo?.name ?? "…"}</span>
+          <span className="block text-[13px] text-white/60 truncate">Profesional en {b.name}</span>
+        </span>
+      </div>
+      <Seccion icon={ICONO.reloj} title="Tu horario" text={horarios && proId && conHorarioPropio(horarios, proId) ? "Tenés un horario propio." : "Atendés en el horario del local."}>
+        <Card className="divide-y divide-linea">
+          {DIAS.map(({ n, l }) => (
+            <div key={n} className="flex items-center justify-between gap-4 px-4 min-h-[48px] py-2 text-[15px]">
+              <span className="font-medium">{l}</span>
+              {semana?.[n] ? (
+                <span className="num text-right">
+                  <span className="block text-tinta-2">{semana[n]!.abre.replace(/^0/, "")} a {semana[n]!.cierra.replace(/^0/, "")}</span>
+                  {semana[n]!.recesos.map((r) => <span key={r.desde} className="block text-[13px] text-tinta-3">receso {r.desde.replace(/^0/, "")} a {r.hasta.replace(/^0/, "")}</span>)}
+                </span>
+              ) : <span className="text-tinta-3">{semana ? "Cerrado" : "…"}</span>}
+            </div>
+          ))}
+        </Card>
+        <p className="text-[13px] text-tinta-3 mt-2.5 px-1">Si necesitás cambiarlo, pedíselo al dueño o a un encargado. Para un rato puntual, bloqueá el horario desde la Agenda.</p>
+      </Seccion>
+      <Cuenta />
+    </div>
+  );
+}
 
 export default function Ajustes() {
-  const router = useRouter();
-  const { business, user, reload } = useBusiness();
+  const { business, gestor, reload } = useBusiness();
   const b = business!;
   const [services, setServices] = useState<Service[] | null>(null);
   const [pros, setPros] = useState<Professional[]>([]);
-  const [hours, setHours] = useState<Hour[]>([]);
+  const [horarios, setHorarios] = useState<Horarios>({ local: [], pros: {} });
+  const [semana, setSemana] = useState<Semana>({});
+  const [guardada, setGuardada] = useState("");
   const [reglas, setReglas] = useState({
-    autoconfirm: b.autoconfirm, block_if_debt: b.block_if_debt, require_email: b.require_email,
+    online_booking: b.online_booking ?? true, autoconfirm: b.autoconfirm, block_if_debt: b.block_if_debt, require_email: b.require_email,
     min_advance_minutes: b.min_advance_minutes, days_ahead: b.days_ahead, cancel_limit_hours: b.cancel_limit_hours,
+    reschedule_limit_hours: b.reschedule_limit_hours ?? 2, allow_past: b.allow_past ?? false,
   });
-  const [nuevoSvc, setNuevoSvc] = useState({ name: "", price: "", duration_min: "30" });
-  const [nuevoPro, setNuevoPro] = useState("");
   const [saving, setSaving] = useState<string | null>(null);
 
   const load = useCallback(async () => {
-    const c = await loadCatalog(b.id);
-    setServices(c.services); setPros(c.professionals);
-    const { data } = await supabase.from("business_hours").select("id,weekday,opens,closes").eq("business_id", b.id).order("weekday").order("opens");
-    setHours(((data ?? []) as Hour[]).map((h) => ({ ...h, opens: h.opens.slice(0, 5), closes: h.closes.slice(0, 5) })));
+    const [c, h] = await Promise.all([loadCatalog(b.id), loadHorarios(b.id)]);
+    setServices(c.services); setPros(c.professionals); setHorarios(h);
+    const s = aSemana(h.local);
+    setSemana(s); setGuardada(JSON.stringify(s));
   }, [b.id]);
-  useEffect(() => { load(); }, [load]);
+  useEffect(() => { if (gestor) load(); }, [load, gestor]);
 
-  async function guardarNegocio(patch: Record<string, unknown>, key: string) {
-    setSaving(key);
-    const { error } = await supabase.from("businesses").update(patch).eq("id", b.id);
+  const horasMal = useMemo(() => Object.values(semana).some((d) => d && diaMal(d)), [semana]);
+  const horasCambiadas = guardada !== "" && JSON.stringify(semana) !== guardada;
+  if (!gestor) return <MiCuenta />;
+
+  async function guardarReglas() {
+    setSaving("reglas");
+    const { error } = await supabase.from("businesses").update(reglas).eq("id", b.id);
     setSaving(null);
     if (error) return toast.error(errorMsg(error));
     toast.success("Guardado"); reload();
   }
-
-  async function updSvc(id: string, patch: Partial<Service>) {
-    setServices((s) => (s ?? []).map((x) => (x.id === id ? { ...x, ...patch } : x)));
-    const { error } = await supabase.from("services").update(patch).eq("id", id);
-    if (error) { toast.error(errorMsg(error)); load(); }
-  }
-  async function addSvc() {
-    if (nuevoSvc.name.trim().length < 2) return;
-    setSaving("svc");
-    const { error } = await supabase.from("services").insert({
-      business_id: b.id, name: nuevoSvc.name.trim(), price: Number(nuevoSvc.price || 0), duration_min: Number(nuevoSvc.duration_min || 30), sort: services?.length ?? 0,
-    });
-    setSaving(null);
-    if (error) return toast.error(errorMsg(error));
-    toast.success("Servicio agregado");
-    setNuevoSvc({ name: "", price: "", duration_min: "30" }); load();
-  }
-  async function addPro() {
-    if (nuevoPro.trim().length < 2) return;
-    setSaving("pro");
-    const { error } = await supabase.from("professionals").insert({ business_id: b.id, name: nuevoPro.trim(), sort: pros.length });
-    setSaving(null);
-    if (error) return toast.error(errorMsg(error));
-    toast.success(`${nuevoPro.trim()} ya es parte del equipo`);
-    setNuevoPro(""); load();
-  }
-  async function togglePro(p: Professional) {
-    const { error } = await supabase.from("professionals").update({ active: !p.active }).eq("id", p.id);
-    if (error) return toast.error(errorMsg(error));
-    load();
-  }
-
-  const horasMal = hours.some((h) => h.closes <= h.opens);
   async function guardarHorarios() {
     setSaving("hours");
     const del = await supabase.from("business_hours").delete().eq("business_id", b.id);
     if (del.error) { setSaving(null); return toast.error(errorMsg(del.error)); }
-    const rows = hours.map((h) => ({ business_id: b.id, weekday: h.weekday, opens: h.opens, closes: h.closes }));
+    const rows = aTramos(semana).map((h) => ({ ...h, business_id: b.id }));
     const { error } = rows.length ? await supabase.from("business_hours").insert(rows) : { error: null };
     setSaving(null);
     if (error) return toast.error(errorMsg(error));
     toast.success("Horarios guardados"); load();
   }
 
-  const activosPro = pros.filter((x) => x.active).length;
+  const reglasCambiadas = JSON.stringify(reglas) !== JSON.stringify({
+    online_booking: b.online_booking ?? true, autoconfirm: b.autoconfirm, block_if_debt: b.block_if_debt, require_email: b.require_email,
+    min_advance_minutes: b.min_advance_minutes, days_ahead: b.days_ahead, cancel_limit_hours: b.cancel_limit_hours,
+    reschedule_limit_hours: b.reschedule_limit_hours ?? 2, allow_past: b.allow_past ?? false,
+  });
+  const conPropio = pros.filter((p) => p.active && conHorarioPropio(horarios, p.id));
   return (
     <div className="space-y-9 max-w-[680px]">
       <PageHeader eyebrow="Ajustes" title="Tu negocio" />
@@ -123,126 +159,56 @@ export default function Ajustes() {
       </div>
 
       <Seccion id="servicios" icon={ICONO.etiqueta} title="Servicios" text="Lo que se puede reservar, con su precio y duración.">
-        {services === null ? <Skeleton className="h-48 !rounded-[22px]" /> : (
-          <Card className="divide-y divide-linea">
-            {services.map((s) => (
-              <div key={s.id} className="p-4 space-y-2.5">
-                <div className="flex items-center gap-3">
-                  <input aria-label="Nombre del servicio" className={cx("flex-1 min-w-0 h-11 -ml-2 px-2 rounded-lg font-semibold tracking-[-0.01em] bg-transparent outline-none hover:bg-hueso focus:bg-hueso", !s.active && "text-tinta-3")}
-                    defaultValue={s.name} onBlur={(e) => { const v = e.target.value.trim(); if (v && v !== s.name) updSvc(s.id, { name: v }); else e.target.value = s.name; }} />
-                  <span className="text-[13px] text-tinta-3">{s.active ? "Activo" : "Pausado"}</span>
-                  <button type="button" role="switch" aria-checked={s.active} aria-label={`${s.name}: ${s.active ? "pausar" : "activar"}`} onClick={() => updSvc(s.id, { active: !s.active })}
-                    className={cx("w-[52px] h-8 rounded-full p-[3px] transition-colors duration-200 shrink-0", s.active ? "bg-tinta" : "bg-gris/60")}>
-                    <span className={cx("block size-[26px] rounded-full bg-white shadow-[0_1px_3px_rgba(0,0,0,0.25)] transition-transform duration-200", s.active && "translate-x-5")} />
-                  </button>
-                </div>
-                <div className={cx("flex gap-2", !s.active && "opacity-50")}>
-                  <label className="flex-1 flex items-center gap-1.5 h-11 px-3 rounded-xl border border-linea bg-hueso/60 focus-within:border-tinta transition-colors">
-                    <span className="text-tinta-3">$</span>
-                    <input aria-label={`Precio de ${s.name}`} inputMode="numeric" className="w-full bg-transparent outline-none num font-medium" defaultValue={Number(s.price).toLocaleString("es-AR")}
-                      onBlur={(e) => { const n = Number(e.target.value.replace(/\D/g, "")); e.target.value = n.toLocaleString("es-AR"); if (n !== Number(s.price)) updSvc(s.id, { price: n }); }} />
-                  </label>
-                  <label className="w-[124px] flex items-center gap-1.5 h-11 px-3 rounded-xl border border-linea bg-hueso/60 focus-within:border-tinta transition-colors">
-                    <input aria-label={`Duración de ${s.name} en minutos`} inputMode="numeric" className="w-full bg-transparent outline-none num font-medium" defaultValue={s.duration_min}
-                      onBlur={(e) => { const n = Number(e.target.value.replace(/\D/g, "")) || 30; e.target.value = String(n); if (n !== s.duration_min) updSvc(s.id, { duration_min: n }); }} />
-                    <span className="text-tinta-3">min</span>
-                  </label>
-                </div>
-              </div>
-            ))}
-            {services.length === 0 && <p className="p-4 text-[14px] text-tinta-3">Todavía no cargaste servicios. Sumá el primero acá abajo.</p>}
-            <div className="p-4 space-y-2 bg-hueso/50 rounded-b-[21px]">
-              <p className="text-[13px] font-medium text-tinta-2">Sumar servicio</p>
-              <Input value={nuevoSvc.name} onChange={(e) => setNuevoSvc({ ...nuevoSvc, name: e.target.value })} placeholder="Nombre" aria-label="Nombre del nuevo servicio" maxLength={60} />
-              <div className="flex gap-2">
-                <Input inputMode="numeric" value={nuevoSvc.price} onChange={(e) => setNuevoSvc({ ...nuevoSvc, price: e.target.value.replace(/\D/g, "") })} placeholder="Precio" aria-label="Precio" className="num" />
-                <select value={nuevoSvc.duration_min} onChange={(e) => setNuevoSvc({ ...nuevoSvc, duration_min: e.target.value })} aria-label="Duración" className={cx(inputCls, "!w-[124px] shrink-0")}>
-                  {[15, 20, 30, 40, 45, 50, 60, 75, 90, 120].map((d) => <option key={d} value={d}>{duration(d)}</option>)}
-                </select>
-                <Button onClick={addSvc} loading={saving === "svc"} disabled={nuevoSvc.name.trim().length < 2} aria-label="Agregar servicio" className="!px-0 w-[52px] !h-[52px] shrink-0"><Plus className="size-5" /></Button>
-              </div>
-            </div>
-          </Card>
+        <SeccionServicios businessId={b.id} services={services} onChange={load} />
+      </Seccion>
+
+      <Seccion id="equipo" icon={ICONO.equipo} title="Equipo" text="Quiénes atienden, su horario y qué puede ver cada uno.">
+        <SeccionEquipo businessId={b.id} pros={pros} horarios={horarios} onChange={load} />
+      </Seccion>
+
+      <Seccion id="horarios" icon={ICONO.reloj} title="Horarios" text="Cuándo se puede reservar. Si cortás al mediodía, añadí un receso.">
+        <Card className="overflow-hidden">
+          <EditorHorario value={semana} onChange={setSemana} />
+          <div className="p-4 border-t border-linea">
+            <Button className="w-full" loading={saving === "hours"} disabled={horasMal || !horasCambiadas} onClick={guardarHorarios}>{horasCambiadas ? "Guardar horarios" : "Horarios guardados"}</Button>
+          </div>
+        </Card>
+        {conPropio.length > 0 && (
+          <p className="text-[13px] text-tinta-3 mt-2.5 px-1">
+            {conPropio.map((p) => p.name).join(", ")} {conPropio.length === 1 ? "tiene" : "tienen"} horario propio: se cambia desde su ficha, en Equipo.
+          </p>
         )}
       </Seccion>
 
-      <Seccion icon={ICONO.equipo} title="Equipo" text="Quiénes atienden. Cada uno tiene su agenda.">
-        <Card className="divide-y divide-linea">
-          {pros.map((p) => (
-            <div key={p.id} className="px-4 min-h-[68px] py-3 flex items-center gap-3">
-              <Avatar name={p.name} size={40} className={cx(!p.active && "opacity-50")} />
-              <span className={cx("flex-1 font-medium truncate", !p.active && "text-tinta-3")}>{p.name}{!p.active && <span className="text-[13px] font-normal"> · pausado</span>}</span>
-              {(activosPro > 1 || !p.active) && <Button size="sm" variant="fantasma" onClick={() => togglePro(p)}>{p.active ? "Pausar" : "Activar"}</Button>}
-            </div>
-          ))}
-          <div className="p-4 flex gap-2 bg-hueso/50 rounded-b-[21px]">
-            <Input value={nuevoPro} onChange={(e) => setNuevoPro(e.target.value)} placeholder="Nombre de quien se suma" aria-label="Nombre de quien se suma" maxLength={40}
-              onKeyDown={(e) => e.key === "Enter" && addPro()} />
-            <Button onClick={addPro} loading={saving === "pro"} disabled={nuevoPro.trim().length < 2} aria-label="Sumar al equipo" className="!px-0 w-[52px] !h-[52px] shrink-0"><Plus className="size-5" /></Button>
-          </div>
-        </Card>
-      </Seccion>
-
-      <Seccion icon={ICONO.reloj} title="Horarios" text="Cuándo se puede reservar. Podés cortar al mediodía con dos rangos.">
-        <Card className="divide-y divide-linea">
-          {DIAS.map(({ n: wd, l }) => {
-            const abierto = hours.some((h) => h.weekday === wd);
-            return (
-              <div key={wd} className="px-4 py-2">
-                <Toggle on={abierto} label={l} hint={abierto ? undefined : "Cerrado"}
-                  onChange={(v) => setHours(v ? [...hours, { weekday: wd, opens: "09:00", closes: "18:00" }] : hours.filter((h) => h.weekday !== wd))} />
-                {abierto && (
-                  <div className="pb-2 space-y-2">
-                    {hours.map((h, i) => h.weekday !== wd ? null : (
-                      <div key={i} className="flex items-center gap-2">
-                        <input type="time" aria-label={`${l}: abre`} value={h.opens} onChange={(e) => setHours(hours.map((x, j) => (j === i ? { ...x, opens: e.target.value } : x)))} className={timeCls} />
-                        <span className="text-tinta-3 text-[14px]">a</span>
-                        <input type="time" aria-label={`${l}: cierra`} value={h.closes} onChange={(e) => setHours(hours.map((x, j) => (j === i ? { ...x, closes: e.target.value } : x)))}
-                          className={cx(timeCls, h.closes <= h.opens && "!border-mal")} />
-                        <IconButton label="Quitar rango" onClick={() => setHours(hours.filter((_, j) => j !== i))}><Trash2 className="size-[18px]" /></IconButton>
-                      </div>
-                    ))}
-                    <Button size="sm" variant="fantasma" className="-ml-3" onClick={() => setHours([...hours, { weekday: wd, opens: "16:00", closes: "20:00" }])}><Plus className="size-4" /> Otro rango</Button>
-                  </div>
-                )}
-              </div>
-            );
-          })}
-          <div className="p-4">
-            {horasMal && <p role="alert" className="text-[13px] text-mal mb-2">Hay un rango que cierra antes de abrir.</p>}
-            <Button className="w-full" loading={saving === "hours"} disabled={horasMal} onClick={guardarHorarios}>Guardar horarios</Button>
-          </div>
-        </Card>
-      </Seccion>
-
-      <Seccion icon={ICONO.mundo} title="Reservas online" text="Las reglas de tu link.">
+      <Seccion id="reservas" icon={ICONO.mundo} title="Reservas online" text="Las reglas de tu link.">
         <Card className="px-4 divide-y divide-linea">
+          <Toggle on={reglas.online_booking} onChange={(v) => setReglas({ ...reglas, online_booking: v })} label="Recibir reservas online"
+            hint={reglas.online_booking ? "Tus clientes sacan turno solos desde tu web." : "Apagado: tu web muestra los servicios y un botón para escribirte por WhatsApp."} />
           <Toggle on={reglas.autoconfirm} onChange={(v) => setReglas({ ...reglas, autoconfirm: v })} label="Confirmar solo" hint="Apagado, cada reserva queda a confirmar hasta que la aceptes." />
           <Toggle on={reglas.block_if_debt} onChange={(v) => setReglas({ ...reglas, block_if_debt: v })} label="Frenar a quien debe" hint="Si un cliente tiene deuda, no puede reservar hasta saldarla." />
           <Toggle on={reglas.require_email} onChange={(v) => setReglas({ ...reglas, require_email: v })} label="Pedir mail" hint="Además del nombre y el celular." />
-          <div className="py-4 grid sm:grid-cols-3 gap-3">
+          <div className="py-4 grid grid-cols-2 gap-3">
             <Select label="Anticipación mínima" value={reglas.min_advance_minutes} onChange={(n) => setReglas({ ...reglas, min_advance_minutes: n })}
               options={[0, 30, 60, 120, 240, 720, 1440]} fmt={(n) => (n === 0 ? "Sin mínimo" : duration(n))} />
             <Select label="Se reserva hasta" value={reglas.days_ahead} onChange={(n) => setReglas({ ...reglas, days_ahead: n })}
               options={[7, 14, 21, 30, 60]} fmt={(n) => `${n} días adelante`} />
-            <Select label="Se cancela hasta" value={reglas.cancel_limit_hours} onChange={(n) => setReglas({ ...reglas, cancel_limit_hours: n })}
-              options={[0, 1, 2, 6, 12, 24, 48]} fmt={(n) => (n === 0 ? "Último momento" : `${n} h antes`)} />
+            <Select label="El cliente cancela hasta" value={reglas.cancel_limit_hours} onChange={(n) => setReglas({ ...reglas, cancel_limit_hours: n })}
+              options={[0, 1, 2, 6, 12, 24, 48]} fmt={limite} />
+            <Select label="El cliente reprograma hasta" value={reglas.reschedule_limit_hours} onChange={(n) => setReglas({ ...reglas, reschedule_limit_hours: n })}
+              options={[0, 1, 2, 6, 12, 24, 48]} fmt={limite} />
           </div>
-          <div className="py-4"><Button className="w-full" loading={saving === "reglas"} onClick={() => guardarNegocio(reglas, "reglas")}>Guardar reglas</Button></div>
         </Card>
       </Seccion>
 
-      <Seccion icon={ICONO.candado} title="Tu cuenta">
-        <Card className="p-4 flex items-center gap-3">
-          <span className="flex-1 min-w-0">
-            <span className="block text-[13px] text-tinta-3">Entraste como</span>
-            <span className="block font-medium truncate">{user?.email ?? "–"}</span>
-          </span>
-          <Button variant="secundario" size="sm" onClick={async () => { await supabase.auth.signOut(); router.replace("/ingresar/"); }}>
-            <LogOut className="size-4" /> Salir
-          </Button>
+      <Seccion id="agenda" icon={ICONO.calendario} title="Agenda" text="Cómo cargan turnos vos y tu equipo.">
+        <Card className="px-4">
+          <Toggle on={reglas.allow_past} onChange={(v) => setReglas({ ...reglas, allow_past: v })} label="Permitir cargar turnos pasados"
+            hint="Para anotar después lo que ya atendiste. Apagado, solo se agenda de ahora en adelante." />
         </Card>
+        <Button className="w-full mt-4" loading={saving === "reglas"} disabled={!reglasCambiadas} onClick={guardarReglas}>{reglasCambiadas ? "Guardar reglas" : "Reglas guardadas"}</Button>
       </Seccion>
+
+      <Cuenta />
     </div>
   );
 }

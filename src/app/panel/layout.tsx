@@ -2,10 +2,10 @@
 import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { Home, CalendarDays, Wallet, Users, Settings, ArrowUpRight, Store, Search, X } from "lucide-react";
+import { Home, CalendarDays, Wallet, Users, Settings, ArrowUpRight, Store, Search, UserRound, X } from "lucide-react";
 import { toast } from "sonner";
 import { supabase } from "@/lib/supabase";
-import { BusinessProvider, useBusiness } from "@/lib/useBusiness";
+import { BusinessProvider, ROL, useBusiness } from "@/lib/useBusiness";
 import { useLive, type CambioVivo } from "@/lib/useLive";
 import { dayRange, dayShort, localDate, money, timeOf } from "@/lib/format";
 import { rubroIcon } from "@/lib/rubros";
@@ -18,9 +18,11 @@ const TABS = [
   { href: "/panel/agenda/", label: "Agenda", icon: CalendarDays },
   { href: "/panel/cobros/", label: "Caja", icon: Wallet },
   { href: "/panel/clientes/", label: "Clientes", icon: Users },
-  { href: "/panel/sitio/", label: "Mi sitio", icon: Store, soloEscritorio: true },
+  { href: "/panel/sitio/", label: "Mi sitio", icon: Store, soloEscritorio: true, soloGestor: true },
   { href: "/panel/ajustes/", label: "Ajustes", icon: Settings },
 ];
+// El profesional no tiene Ajustes ni Mi sitio: en ese lugar ve su cuenta.
+const TABS_PRO = [...TABS.filter((t) => !t.soloGestor).slice(0, 4), { href: "/panel/ajustes/", label: "Mi cuenta", icon: UserRound }];
 const VIVO_TURNOS = ["appointments"] as const;
 
 function Cargando() {
@@ -39,7 +41,7 @@ type Hallazgos = {
   turnos: { id: string; starts_at: string; service_name: string; status: string; clients: { name: string } | null }[];
   servicios: { id: string; name: string; price: number }[];
 };
-function Buscador({ businessId }: { businessId: string }) {
+function Buscador({ businessId, gestor }: { businessId: string; gestor: boolean }) {
   const [q, setQ] = useState("");
   const [r, setR] = useState<Hallazgos | null>(null);
   const [abierto, setAbierto] = useState(false);
@@ -54,12 +56,12 @@ function Buscador({ businessId }: { businessId: string }) {
         supabase.from("clients").select("id,name,phone").eq("business_id", businessId).or(`name.ilike.%${term}%,phone.ilike.%${term}%`).order("name").limit(4),
         supabase.from("appointments").select("id,starts_at,service_name,status,clients!inner(name)").eq("business_id", businessId)
           .ilike("clients.name", `%${term}%`).gte("starts_at", dayRange(localDate()).from).order("starts_at").limit(4),
-        supabase.from("services").select("id,name,price").eq("business_id", businessId).ilike("name", `%${term}%`).order("sort").limit(4),
+        gestor ? supabase.from("services").select("id,name,price").eq("business_id", businessId).ilike("name", `%${term}%`).order("sort").limit(4) : { data: [] },
       ]);
       setR({ clientes: (c.data ?? []) as Hallazgos["clientes"], turnos: (a.data ?? []) as unknown as Hallazgos["turnos"], servicios: (s.data ?? []) as Hallazgos["servicios"] });
     }, 220);
     return () => clearTimeout(t);
-  }, [q, businessId]);
+  }, [q, businessId, gestor]);
   useEffect(() => {
     if (!abierto) return;
     const fuera = (e: MouseEvent) => { if (!caja.current?.contains(e.target as Node)) setAbierto(false); };
@@ -74,7 +76,7 @@ function Buscador({ businessId }: { businessId: string }) {
     <div ref={caja} className="relative w-full max-w-[440px]" onKeyDown={(e) => e.key === "Escape" && setAbierto(false)}>
       <Search className="size-[18px] text-tinta-3 absolute left-4 top-[15px] pointer-events-none" />
       <input value={q} onChange={(e) => { setQ(e.target.value); setAbierto(true); }} onFocus={() => setAbierto(true)} role="combobox" aria-expanded={abierto && !!r} aria-controls="hallazgos"
-        placeholder="Buscar clientes, turnos o servicios" aria-label="Buscar en todo el panel"
+        placeholder={gestor ? "Buscar clientes, turnos o servicios" : "Buscar clientes o turnos"} aria-label="Buscar en todo el panel"
         className="w-full h-12 pl-11 pr-11 rounded-[var(--radius-control)] bg-tarjeta border border-linea outline-none transition-[border-color,box-shadow] hover:border-gris focus:border-tinta focus:shadow-[0_0_0_3px_rgba(18,18,18,0.08)]" />
       {q && <button type="button" aria-label="Borrar búsqueda" onClick={() => { setQ(""); setR(null); }} className="absolute right-0.5 top-0.5 size-11 grid place-items-center text-tinta-3 hover:text-tinta rounded-[10px]"><X className="size-[18px]" /></button>}
       {abierto && r && (
@@ -108,7 +110,8 @@ function Buscador({ businessId }: { businessId: string }) {
 
 function Shell({ children }: { children: React.ReactNode }) {
   const path = usePathname();
-  const { business, loading } = useBusiness();
+  const { business, loading, gestor, rol } = useBusiness();
+  const tabs = gestor ? TABS : TABS_PRO;
 
   // Aviso en vivo cuando entra una reserva desde la web, en cualquier pantalla del panel
   useLive(business?.id, VIVO_TURNOS, () => {}, {
@@ -135,7 +138,7 @@ function Shell({ children }: { children: React.ReactNode }) {
           {APP_NAME[0]}<span className="text-acento">.</span>
         </Link>
         <nav className="flex flex-col gap-1 w-full px-2" aria-label="Secciones">
-          {TABS.map(({ href, label, icon: I }) => (
+          {tabs.map(({ href, label, icon: I }) => (
             <Link key={href} href={href} aria-current={active(href) ? "page" : undefined}
               className={cx("flex flex-col items-center justify-center gap-1 h-[62px] rounded-[14px] text-[11px] transition-colors duration-150",
                 active(href) ? "bg-tinta text-white font-semibold" : "text-tinta-2 font-medium hover:bg-hueso-2")}>
@@ -151,11 +154,11 @@ function Shell({ children }: { children: React.ReactNode }) {
       <main className="flex-1 min-w-0 px-5 lg:px-10 pt-6 lg:pt-5 pb-36 lg:pb-16">
         <div className="mx-auto w-full max-w-[1200px]">
           <div className="hidden lg:flex items-center justify-between gap-6 mb-7">
-            <Buscador businessId={business.id} />
+            <Buscador businessId={business.id} gestor={gestor} />
             <div className="flex items-center gap-3 min-w-0">
               <span className="text-right min-w-0">
                 <span className="block font-semibold tracking-[-0.01em] truncate">{business.name}</span>
-                <span className="block text-[12px] text-tinta-3 truncate">/r/{business.slug}</span>
+                <span className="block text-[12px] text-tinta-3 truncate">{gestor ? `/r/${business.slug}` : ROL[rol].nombre}</span>
               </span>
               {business.logo_url ? <Img src={business.logo_url} className="size-11 rounded-[13px] object-cover border border-linea" />
                 : <span className="size-11 rounded-[13px] bg-tarjeta border border-linea grid place-items-center shrink-0"><Icon3D src={rubroIcon(business.rubro)} size={28} className="!drop-shadow-none" /></span>}
@@ -166,7 +169,7 @@ function Shell({ children }: { children: React.ReactNode }) {
       </main>
       <nav aria-label="Secciones" className="lg:hidden fixed bottom-3 inset-x-3 z-40 bg-tarjeta/90 backdrop-blur-xl border border-linea rounded-[24px] shadow-flota mb-[env(safe-area-inset-bottom)]">
         <ul className="grid grid-cols-5 h-[68px] px-1">
-          {TABS.filter((t) => !t.soloEscritorio).map(({ href, label, icon: I }) => (
+          {tabs.filter((t) => !("soloEscritorio" in t && t.soloEscritorio)).map(({ href, label, icon: I }) => (
             <li key={href}>
               <Link href={href} aria-current={active(href, true) ? "page" : undefined}
                 className={cx("group h-full flex flex-col items-center justify-center gap-1 text-[11px] rounded-[18px] transition-colors",

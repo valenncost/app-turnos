@@ -1,16 +1,123 @@
 "use client";
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
-import { MapPin } from "lucide-react";
+import { CalendarClock, MapPin } from "lucide-react";
+import { toast } from "sonner";
 import { supabase, errorMsg } from "@/lib/supabase";
-import { dayLong, money, timeOf, waLink } from "@/lib/format";
+import { addDays, dayLong, dayNum, localDate, money, timeOf, waLink, weekdayShort } from "@/lib/format";
 import { ICONO } from "@/lib/rubros";
-import { Brand, Button, Card, FullMessage, Icon3D, Skeleton, StatusPill, btnBase, btnSize, btnVariant, cx, WhatsAppButton } from "@/components/ui";
+import { Brand, Button, Card, Chip, Empty, FullMessage, Icon3D, Sheet, Skeleton, StatusPill, btnBase, btnSize, btnVariant, cx, WhatsAppButton } from "@/components/ui";
+import { AgregarAlCalendario } from "@/components/reserva";
 
 type Turno = {
   service: string; price: number; starts_at: string; ends_at: string; status: string; professional: string;
   business: string; slug: string; address: string | null; whatsapp: string | null; cancel_limit_hours: number;
+  // migración 0003
+  professional_id?: string; reschedule_limit_hours?: number; days_ahead?: number; professionals?: { id: string; name: string }[];
 };
+type Slot = { starts_at: string; professional_id: string };
+const corto = (m: string) => (m.length < 140 && !m.includes("fetch") ? m : null);
+
+/** Cambiar el día y la hora de mi turno: muestra los horarios libres de verdad */
+function Reprogramar({ open, onClose, token, t, onListo }: { open: boolean; onClose: () => void; token: string; t: Turno; onListo: () => void }) {
+  const hoy = localDate();
+  const dias = useMemo(() => Array.from({ length: (t.days_ahead ?? 14) + 1 }, (_, i) => addDays(hoy, i)), [hoy, t.days_ahead]);
+  const pros = t.professionals ?? [];
+  const [dia, setDia] = useState(hoy);
+  const [proId, setProId] = useState<string | null>(null); // null = con quien ya lo tenía
+  const [slots, setSlots] = useState<Slot[] | null>(null);
+  const [slot, setSlot] = useState<Slot | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [err, setErr] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (!open) return;
+    const d = localDate(new Date(t.starts_at));
+    setDia(d < hoy ? hoy : d); setProId(null); setSlot(null); setErr(null);
+  }, [open, t.starts_at, hoy]);
+  useEffect(() => {
+    if (!open) return;
+    setSlots(null);
+    let vivo = true;
+    supabase.rpc("public_reschedule_slots", { p_token: token, p_date: dia, p_professional: proId }).then(({ data, error }) => {
+      if (vivo) setSlots(error ? [] : ((data ?? []) as Slot[]));
+    });
+    return () => { vivo = false; };
+  }, [open, token, dia, proId]);
+
+  async function mover() {
+    if (!slot) return;
+    setBusy(true); setErr(null);
+    const { error } = await supabase.rpc("public_reschedule", { p_token: token, p_starts_at: slot.starts_at, p_professional: proId });
+    setBusy(false);
+    if (error) {
+      if (error.message.includes("no está disponible") || error.message.includes("no_overlap")) { setErr("Ese horario se acaba de ocupar. Elegí otro."); setSlot(null); setSlots((s) => (s ?? []).filter((x) => x.starts_at !== slot.starts_at)); }
+      else setErr(corto(error.message) ?? errorMsg(error));
+      return;
+    }
+    toast.success("Listo, cambiamos tu turno");
+    onListo(); onClose();
+  }
+
+  const grupos = [{ l: "Mañana", h: (slots ?? []).filter((s) => Number(timeOf(s.starts_at).slice(0, 2)) < 13) }, { l: "Tarde", h: (slots ?? []).filter((s) => Number(timeOf(s.starts_at).slice(0, 2)) >= 13) }].filter((g) => g.h.length);
+  return (
+    <Sheet open={open} onClose={onClose} title="Cambiar mi turno"
+      footer={<Button size="lg" variant="acento" className="w-full" loading={busy} disabled={!slot} onClick={mover}>
+        {slot ? <>Cambiar <span className="num font-medium first-letter:uppercase">· {weekdayShort(dia)} {dayNum(dia)} · {timeOf(slot.starts_at)}</span></> : "Elegí un horario"}
+      </Button>}>
+      <div className="space-y-5">
+        <p className="text-[14px] text-tinta-3 -mt-1 num">Hoy lo tenés el <span className="text-tinta-2 font-medium">{dayLong(t.starts_at)} a las {timeOf(t.starts_at)}</span>.</p>
+        <div className="flex gap-2 overflow-x-auto -mx-5 px-5 pb-1 sin-scrollbar snap-x scroll-px-5" role="listbox" aria-label="Día">
+          {dias.map((d) => {
+            const on = d === dia;
+            return (
+              <button key={d} type="button" role="option" aria-selected={on} aria-label={dayLong(`${d}T15:00:00Z`)} onClick={() => { setDia(d); setSlot(null); }}
+                className={cx("snap-start shrink-0 w-[56px] h-[68px] rounded-[16px] flex flex-col items-center justify-center gap-0.5 border transition-[background-color,border-color,transform] duration-200 ease-[var(--ease-salida)] active:scale-90",
+                  on ? "bg-tinta text-white border-tinta shadow-flota" : "bg-tarjeta border-linea hover:border-gris")}>
+                <span className={cx("text-[11px] font-medium capitalize", on ? "text-white/60" : "text-tinta-3")}>{d === hoy ? "Hoy" : weekdayShort(d)}</span>
+                <span className="num text-[18px] font-semibold tracking-[-0.02em]">{dayNum(d)}</span>
+              </button>
+            );
+          })}
+        </div>
+        {pros.length > 1 && (
+          <div className="flex flex-wrap gap-2" role="radiogroup" aria-label="Con quién">
+            {pros.map((p) => {
+              const on = (proId ?? t.professional_id) === p.id;
+              return <Chip key={p.id} active={on} onClick={() => { setProId(p.id === t.professional_id ? null : p.id); setSlot(null); }}>Con {p.name}</Chip>;
+            })}
+          </div>
+        )}
+        {err && <p role="alert" className="text-[14px] text-mal bg-mal-suave rounded-xl px-4 py-3">{err}</p>}
+        {slots === null ? (
+          <div className="grid grid-cols-4 gap-2" aria-busy="true">{Array.from({ length: 8 }).map((_, i) => <Skeleton key={i} className="h-12 !rounded-[12px]" />)}</div>
+        ) : grupos.length === 0 ? (
+          <Empty img={ICONO.zzz} title="Ese día no hay lugar" text="Probá con otro día de la lista." />
+        ) : (
+          <div className="space-y-5 animate-aparece">
+            {grupos.map((g) => (
+              <div key={g.l}>
+                <p className="eyebrow mb-2.5">{g.l}</p>
+                <div className="grid grid-cols-4 gap-2" role="radiogroup" aria-label={`Horarios de la ${g.l.toLowerCase()}`}>
+                  {g.h.map((s) => {
+                    const on = slot?.starts_at === s.starts_at;
+                    return (
+                      <button key={s.starts_at} type="button" role="radio" aria-checked={on} onClick={() => { setSlot(s); setErr(null); }}
+                        className={cx("h-12 rounded-[12px] border num font-semibold tracking-[-0.01em] transition-[background-color,border-color,color,transform] duration-150 active:scale-90",
+                          on ? "bg-tinta text-white border-tinta" : "bg-tarjeta border-linea shadow-card hover:border-gris")}>
+                        {timeOf(s.starts_at)}
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+            ))}
+          </div>
+        )}
+      </div>
+    </Sheet>
+  );
+}
 
 const ESTADO: Record<string, { icon: string; t: string; d: string }> = {
   reservado: { icon: ICONO.cronometro, t: "Falta que te lo confirmen", d: "Te avisan apenas lo acepten." },
@@ -25,6 +132,7 @@ export default function MiTurno() {
   const [t, setT] = useState<Turno | null>(null);
   const [notFound, setNotFound] = useState(false);
   const [confirm, setConfirm] = useState(false);
+  const [mover, setMover] = useState(false);
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState<string | null>(null);
 
@@ -43,7 +151,7 @@ export default function MiTurno() {
     setBusy(true); setErr(null);
     const { error } = await supabase.rpc("public_cancel", { p_token: token });
     setBusy(false); setConfirm(false);
-    if (error) return setErr(error.message.length < 140 && !error.message.includes("fetch") ? error.message : errorMsg(error));
+    if (error) return setErr(corto(error.message) ?? errorMsg(error));
     load(token);
   }
 
@@ -59,6 +167,11 @@ export default function MiTurno() {
   const activo = t.status === "reservado" || t.status === "confirmado";
   const futuro = new Date(t.starts_at) > new Date();
   const e = ESTADO[t.status] ?? ESTADO.confirmado;
+  const horas = (new Date(t.starts_at).getTime() - Date.now()) / 3600000;
+  const limMover = t.reschedule_limit_hours ?? 2;
+  const puedeMover = activo && futuro && t.professional_id !== undefined && horas >= limMover;
+  const puedeCancelar = activo && futuro && horas >= t.cancel_limit_hours;
+  const hasta = (n: number) => (n > 0 ? `hasta ${n} h antes` : "hasta último momento");
 
   return (
     <main className="min-h-dvh max-w-[480px] mx-auto px-5 py-10">
@@ -88,10 +201,18 @@ export default function MiTurno() {
 
         {err && <p role="alert" className="text-[14px] text-mal bg-mal-suave rounded-xl px-4 py-3">{err}</p>}
 
+        {activo && futuro && token && (
+          <AgregarAlCalendario evento={{
+            titulo: `${t.service} en ${t.business}`, inicio: t.starts_at, fin: t.ends_at, lugar: t.address,
+            detalle: `Con ${t.professional}. Para cambiarlo o cancelarlo: ${window.location.origin}/turno/${token}`, uid: token,
+          }} />
+        )}
+
         <div className="space-y-2">
+          {puedeMover && <Button size="lg" className="w-full" onClick={() => setMover(true)}><CalendarClock className="size-[18px]" /> Cambiar día u horario</Button>}
           {wa && <WhatsAppButton href={wa} size="lg" className="w-full">Escribirle al local</WhatsAppButton>}
           {!activo && <Link href={`/r/${t.slug}`} className={cx(btnBase, btnSize.lg, btnVariant.primario, "w-full")}>Sacar otro turno</Link>}
-          {activo && futuro && (confirm ? (
+          {puedeCancelar && (confirm ? (
             <Card className="p-4 space-y-3 animate-aparece">
               <p className="font-semibold text-center">¿Seguro que lo cancelás?</p>
               <div className="grid grid-cols-2 gap-2">
@@ -104,13 +225,18 @@ export default function MiTurno() {
           ))}
         </div>
         {activo && futuro && (
-          <p className="text-[13px] text-tinta-3 text-center">
-            {t.cancel_limit_hours > 0 ? `Podés cancelarlo hasta ${t.cancel_limit_hours} h antes.` : "Podés cancelarlo hasta último momento."}
+          <p className="text-[13px] text-tinta-3 text-center text-balance">
+            {puedeMover || puedeCancelar
+              ? (limMover === t.cancel_limit_hours || t.professional_id === undefined
+                ? `Podés ${t.professional_id === undefined ? "cancelarlo" : "cambiarlo o cancelarlo"} ${hasta(t.cancel_limit_hours)}.`
+                : `Podés cambiarlo ${hasta(limMover)} y cancelarlo ${hasta(t.cancel_limit_hours)}.`)
+              : "Ya falta muy poco: para cambiarlo o cancelarlo, escribile al local."}
           </p>
         )}
         {activo && <Link href={`/r/${t.slug}`} className="flex items-center justify-center min-h-11 text-[14px] font-medium text-tinta-2 underline underline-offset-4 hover:text-tinta">Sacar otro turno</Link>}
       </div>
       <p className="text-center text-[12px] text-tinta-3 pt-10">Reservas con <Brand className="!text-[13px] text-tinta" /></p>
+      {token && <Reprogramar open={mover} onClose={() => setMover(false)} token={token} t={t} onListo={() => load(token)} />}
     </main>
   );
 }

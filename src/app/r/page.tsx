@@ -1,5 +1,5 @@
 "use client";
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { supabase } from "@/lib/supabase";
 import { waLink } from "@/lib/format";
 import { ICONO } from "@/lib/rubros";
@@ -9,7 +9,24 @@ import { SitioPublico } from "@/components/sitio-publico";
 import { MisTurnos, Reserva } from "@/components/reserva";
 
 /** Lo que manda el editor "Mi sitio" a la vista previa (cambios todavía sin guardar) */
-type Borrador = { type: "sitio:borrador"; business?: Partial<NegocioPublico>; fotos?: Record<string, string | null>; foco?: string };
+type Borrador = {
+  type: "sitio:borrador"; business?: Partial<NegocioPublico>; fotos?: Record<string, string | null>;
+  /** sección a la que hay que ir */
+  foco?: string;
+  /** sección abierta en el editor (se marca con un borde) */
+  parte?: string;
+  /** tocar una sección la elige en el editor, en vez de usar la página */
+  elegir?: boolean;
+};
+
+// Solo en la vista previa del editor: las secciones se pueden elegir tocándolas
+const CSS_VISTA = `
+[data-parte] { cursor: pointer; position: relative; }
+[data-parte]::after { content: ""; position: absolute; inset: -12px 6px; border-radius: 16px; border: 2px solid transparent; pointer-events: none; z-index: 5; transition: border-color .15s; }
+[data-parte="portada"]::after { inset: 4px; }
+[data-parte]:hover::after { border: 2px dashed rgb(255 106 19 / 0.7); }
+[data-parte][data-elegida]::after { border: 2px solid #ff6a13; }
+`;
 
 const DIA = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"];
 
@@ -63,24 +80,45 @@ export default function WebDelNegocio() {
       if (!data) { setNotFound(true); return; }
       const d = data as NegocioPublico & { services: Publico["services"]; professionals: Publico["professionals"]; hours?: Hora[] };
       setBase({ business: d, services: d.services ?? [], professionals: d.professionals ?? [], hours: d.hours ?? [] });
-      if (!enVista && location.hash === "#reservar") setReserva({});
+      if (!enVista && location.hash === "#reservar" && d.online_booking !== false) setReserva({});
     });
   }, []);
 
-  // Vista previa: el editor manda el borrador por postMessage (mismo origen)
+  // Vista previa: avisa "listo" (y lo repite hasta que el editor conteste) y recibe el borrador por postMessage (mismo origen)
+  const elegir = useRef(false);
   useEffect(() => {
     if (!vista) return;
+    let recibido = false;
+    const avisar = () => window.parent.postMessage({ type: "sitio:listo" }, location.origin);
     const m = (e: MessageEvent) => {
       if (e.origin !== location.origin || e.source !== window.parent) return;
-      const d = e.data as Borrador;
+      const d = e.data as Borrador | { type: "sitio:ping" };
+      if (d?.type === "sitio:ping") return avisar();
       if (d?.type !== "sitio:borrador") return;
+      recibido = true;
+      elegir.current = Boolean(d.elegir);
       setBorrador(d);
       if (d.foco) requestAnimationFrame(() => document.getElementById(d.foco!)?.scrollIntoView({ behavior: "smooth", block: "start" }));
     };
     window.addEventListener("message", m);
-    window.parent.postMessage({ type: "sitio:listo" }, location.origin);
-    return () => window.removeEventListener("message", m);
+    avisar();
+    const t = setInterval(() => { if (recibido) clearInterval(t); else avisar(); }, 500);
+    // tocar una sección la abre en el editor (y no dispara lo que haya abajo)
+    const clic = (e: MouseEvent) => {
+      const el = elegir.current ? (e.target as HTMLElement | null)?.closest?.<HTMLElement>("[data-parte]") : null;
+      if (!el) return;
+      e.preventDefault(); e.stopPropagation();
+      window.parent.postMessage({ type: "sitio:elegir", parte: el.dataset.parte }, location.origin);
+    };
+    document.addEventListener("click", clic, true);
+    return () => { window.removeEventListener("message", m); clearInterval(t); document.removeEventListener("click", clic, true); };
   }, [vista]);
+  // marca la sección que está abierta en el editor
+  const parteElegida = borrador?.elegir ? borrador.parte : undefined;
+  useEffect(() => {
+    document.querySelectorAll("[data-elegida]").forEach((el) => el.removeAttribute("data-elegida"));
+    if (parteElegida) document.querySelector(`[data-parte="${parteElegida}"]`)?.setAttribute("data-elegida", "");
+  });
 
   const data = useMemo<Publico | null>(() => {
     if (!base) return null;
@@ -131,6 +169,7 @@ export default function WebDelNegocio() {
 
   return (
     <div className={`tema-${tema} min-h-dvh`} style={marcaVars(data.business.brand_color, tema)}>
+      {vista && borrador?.elegir && <style>{CSS_VISTA}</style>}
       <main><SitioPublico data={data} onReservar={abrir} onMisTurnos={() => setMisTurnos(true)} /></main>
       {reserva && <Reserva data={data} pre={reserva} vista={vista} onClose={cerrar} />}
       <MisTurnos open={misTurnos} onClose={() => setMisTurnos(false)} slug={data.business.slug} />

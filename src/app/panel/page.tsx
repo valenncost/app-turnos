@@ -5,20 +5,22 @@ import { ArrowUpRight, ChevronRight, Copy, Plus, Share2, X } from "lucide-react"
 import { toast } from "sonner";
 import { useBusiness } from "@/lib/useBusiness";
 import { useLive } from "@/lib/useLive";
-import { loadAppointments, loadCatalog, loadPayments, type Appointment, type Payment, type Professional, type Service } from "@/lib/data";
+import { loadAppointments, loadCatalog, loadPayments, loadPorCobrar, type Appointment, type Payment, type Professional, type Service } from "@/lib/data";
 import { addDays, dayRange, dayShort, localDate, money, timeOf, dayLong, plural } from "@/lib/format";
 import { ICONO, rubroIcon } from "@/lib/rubros";
-import { Button, Card, Empty, Icon3D, IconButton, Img, Money, SkeletonRows, useEscritorio } from "@/components/ui";
-import { AppointmentSheet, CobrarSheet, NewAppointmentSheet, TurnoRow } from "@/components/sheets";
+import { Button, Card, Empty, Icon3D, IconButton, Img, Money, SkeletonRows, cx, useEscritorio } from "@/components/ui";
+import { CobrarSheet, NewAppointmentSheet, TurnoAcciones, TurnoRow } from "@/components/sheets";
 import { Rendimiento } from "@/components/rendimiento";
 
 const VIVO = ["appointments", "payments", "clients"] as const;
 
 export default function Inicio() {
-  const { business, user } = useBusiness();
+  const { business, user, gestor, proId } = useBusiness();
   const b = business!;
   const hoy = localDate();
   const escritorio = useEscritorio();
+  const soloPro = gestor ? null : proId;
+  const [sinCobrar, setSinCobrar] = useState<Appointment[]>([]);
   const [semana, setSemana] = useState<Appointment[] | null>(null); // últimos 7 días + hoy
   const [pagos, setPagos] = useState<Payment[]>([]);
   const [cat, setCat] = useState<{ professionals: Professional[]; services: Service[] }>({ professionals: [], services: [] });
@@ -29,9 +31,10 @@ export default function Inicio() {
 
   const load = useCallback(async () => {
     const r = dayRange(hoy);
-    const [t, p, c] = await Promise.all([loadAppointments(b.id, dayRange(addDays(hoy, -7)).from, r.to), loadPayments(b.id, r.from, r.to), loadCatalog(b.id)]);
-    setSemana(t); setPagos(p); setCat(c);
-  }, [b.id, hoy]);
+    const desde = dayRange(addDays(hoy, -7)).from;
+    const [t, p, c, pc] = await Promise.all([loadAppointments(b.id, desde, r.to, soloPro), loadPayments(b.id, r.from, r.to), loadCatalog(b.id), loadPorCobrar(b.id, desde, soloPro)]);
+    setSemana(t); setPagos(p); setCat(c); setSinCobrar(pc);
+  }, [b.id, hoy, soloPro]);
   useEffect(() => { load(); }, [load]);
   useLive(b.id, VIVO, load);
 
@@ -60,8 +63,6 @@ export default function Inicio() {
   const atendidos = activos.length - pendientes.length;
   const proximo = pendientes.find((t) => new Date(t.ends_at) > new Date());
   const porCobrar = pendientes.reduce((s, t) => s + Number(t.price), 0);
-  // ya terminaron y nadie los cobró (hoy y los últimos días)
-  const sinCobrar = (semana ?? []).filter((t) => (t.status === "confirmado" || t.status === "reservado") && new Date(t.ends_at) <= new Date()).reverse();
   const yo = cat.professionals.find((p) => p.user_id && p.user_id === user?.id)?.name.split(" ")[0];
 
   async function copiar() {
@@ -110,9 +111,9 @@ export default function Inicio() {
       )}
 
       <div className="grid grid-cols-[minmax(0,1fr)] lg:grid-cols-12 gap-5 items-start">
-        <section className="tarjeta-tinta relative rounded-[var(--radius-card)] p-5 overflow-hidden lg:col-span-4 lg:order-2" aria-label="Cobrado hoy">
+        <section className={cx("tarjeta-tinta relative rounded-[var(--radius-card)] p-5 overflow-hidden lg:order-2", gestor ? "lg:col-span-4" : "lg:col-span-5")} aria-label="Cobrado hoy">
           <Icon3D src={ICONO.plata} size={84} className="absolute -top-2 -right-1 rotate-12 animate-flota" />
-          <p className="text-[13px] text-white/60">Cobrado hoy</p>
+          <p className="text-[13px] text-white/60">{gestor ? "Cobrado hoy" : "Cobraste hoy"}</p>
           <Money value={cobrado} className="block text-[48px] mt-2" />
           <dl className="grid grid-cols-3 gap-3 mt-6 pt-4 border-t border-white/10 lg:hidden">
             <div><dt className="text-[12px] text-white/60">Turnos hoy</dt><dd className="num text-[20px] font-semibold tracking-[-0.02em] mt-0.5">{turnos ? activos.length : "–"}</dd></div>
@@ -137,10 +138,10 @@ export default function Inicio() {
           })}
         </div>
 
-        {escritorio && <div className="lg:col-span-8 lg:row-span-2 lg:order-1 self-stretch"><Rendimiento businessId={b.id} /></div>}
+        {escritorio && gestor && <div className="lg:col-span-8 lg:row-span-2 lg:order-1 self-stretch"><Rendimiento businessId={b.id} /></div>}
 
         {escritorio && (
-          <Card className="p-5 lg:col-span-4 lg:order-3">
+          <Card className={cx("p-5 lg:order-3", gestor ? "lg:col-span-4" : "lg:col-span-7")}>
             <div className="flex items-center justify-between">
               <h2 className="subtitulo">Operación de hoy</h2>
               <Link href="/panel/agenda/" className="text-[13px] font-medium text-tinta-2 hover:text-tinta inline-flex items-center gap-0.5 min-h-11">Agenda <ChevronRight className="size-4" /></Link>
@@ -160,9 +161,9 @@ export default function Inicio() {
         <div className="space-y-5 min-w-0 lg:col-span-5 lg:order-5">
           {escritorio && (
             <section>
-              <h2 className="subtitulo mb-3 min-h-11 flex items-center">Por cobrar{sinCobrar.length > 0 && <span className="text-tinta-3 font-medium num"> · {money(sinCobrar.reduce((s, t) => s + Number(t.price), 0))}</span>}</h2>
+              <h2 className="subtitulo mb-3 min-h-11 flex items-center">Por cobrar{sinCobrar.length > 0 && <span className="text-tinta-3 font-medium num ml-1.5">· {money(sinCobrar.reduce((s, t) => s + Number(t.price), 0))}</span>}</h2>
               <Card className="divide-y divide-linea">
-                {sinCobrar.length === 0 && <p className="p-5 text-[14px] text-tinta-3">Estás al día: no hay turnos terminados sin cobrar.</p>}
+                {sinCobrar.length === 0 && <p className="p-5 text-[14px] text-tinta-3">Estás al día: no hay turnos que ya pasaron sin cobrar.</p>}
                 {sinCobrar.slice(0, 5).map((t) => (
                   <div key={t.id} className="flex items-center gap-3 px-4 min-h-[68px] py-2.5">
                     <span className="flex-1 min-w-0">
@@ -192,11 +193,13 @@ export default function Inicio() {
                 <Button size="sm" variant="secundario" onClick={copiar}><Copy className="size-4" /> Copiar</Button>
               </div>
             </div>
-            <Link href="/panel/sitio/" className="flex items-center gap-3 px-4 min-h-[60px] border-t border-linea bg-hueso/50 transition-colors hover:bg-hueso">
-              <Icon3D src={ICONO.celular} size={26} className="!drop-shadow-none" />
-              <span className="flex-1 min-w-0"><span className="block text-[14px] font-semibold tracking-[-0.01em]">Personalizar mi sitio</span><span className="block text-[12px] text-tinta-3 truncate">Logo, fotos, colores y secciones</span></span>
-              <ChevronRight className="size-5 text-gris" />
-            </Link>
+            {gestor && (
+              <Link href="/panel/sitio/" className="flex items-center gap-3 px-4 min-h-[60px] border-t border-linea bg-hueso/50 transition-colors hover:bg-hueso">
+                <Icon3D src={ICONO.celular} size={26} className="!drop-shadow-none" />
+                <span className="flex-1 min-w-0"><span className="block text-[14px] font-semibold tracking-[-0.01em]">Personalizar mi sitio</span><span className="block text-[12px] text-tinta-3 truncate">Logo, fotos, colores y secciones</span></span>
+                <ChevronRight className="size-5 text-gris" />
+              </Link>
+            )}
           </Card>
         </div>
 
@@ -222,8 +225,8 @@ export default function Inicio() {
         </section>
       </div>
 
-      <NewAppointmentSheet open={nuevo} onClose={() => setNuevo(false)} businessId={b.id} professionals={cat.professionals} services={cat.services} defaultDate={hoy} onSaved={load} />
-      <AppointmentSheet appointment={sel} onClose={() => setSel(null)} onCobrar={(a) => { setSel(null); setCobrar(a); }} onSaved={load} />
+      <NewAppointmentSheet open={nuevo} onClose={() => setNuevo(false)} businessId={b.id} professionals={cat.professionals} services={cat.services} defaultDate={hoy} soloPro={soloPro} allowPast={b.allow_past} onSaved={load} />
+      <TurnoAcciones turno={sel} onClose={() => setSel(null)} businessId={b.id} professionals={cat.professionals} soloPro={soloPro} allowPast={b.allow_past} paso={b.slot_step_minutes} onSaved={load} />
       <CobrarSheet open={!!cobrar} onClose={() => setCobrar(null)} businessId={b.id} appointment={cobrar} suggested={Number(cobrar?.price ?? 0)} title="Cobrar turno" onSaved={load} />
     </div>
   );

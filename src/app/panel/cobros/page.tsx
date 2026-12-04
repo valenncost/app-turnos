@@ -3,7 +3,7 @@ import { useCallback, useEffect, useState } from "react";
 import { Minus, Plus } from "lucide-react";
 import { useBusiness } from "@/lib/useBusiness";
 import { useLive } from "@/lib/useLive";
-import { loadAppointments, loadExpenses, loadPayments, type Appointment, type Expense, type Payment } from "@/lib/data";
+import { loadExpenses, loadPayments, loadPorCobrar, type Appointment, type Expense, type Payment } from "@/lib/data";
 import { addDays, dayRange, localDate, money, timeOf, dayShort, dayLong, plural, toISO } from "@/lib/format";
 import { ICONO } from "@/lib/rubros";
 import { Avatar, Button, Card, Empty, Icon3D, Money, PageHeader, Segmented, SkeletonRows } from "@/components/ui";
@@ -15,7 +15,8 @@ const METODO: Record<string, string> = { efectivo: "Efectivo", transferencia: "T
 const VIVO = ["payments", "expenses", "appointments"] as const;
 
 export default function Caja() {
-  const { business, user } = useBusiness();
+  const { business, user, gestor, proId } = useBusiness();
+  const soloPro = gestor ? null : proId;
   const b = business!;
   const hoy = localDate();
   const [rango, setRango] = useState<Rango>("hoy");
@@ -30,10 +31,10 @@ export default function Caja() {
   const load = useCallback(async () => {
     const desde = rango === "hoy" ? hoy : rango === "semana" ? addDays(hoy, -6) : rango === "treinta" ? addDays(hoy, -29) : `${hoy.slice(0, 8)}01`;
     const from = dayRange(desde).from, to = dayRange(hoy).to;
-    const [p, t, g] = await Promise.all([loadPayments(b.id, from, to), loadAppointments(b.id, dayRange(hoy).from, dayRange(hoy).to), loadExpenses(b.id, desde, hoy)]);
-    setPagos(p); setGastos(g);
-    setPendientes(t.filter((x) => (x.status === "confirmado" || x.status === "reservado") && new Date(x.starts_at) <= new Date(Date.now() + 3600000)));
-  }, [b.id, hoy, rango]);
+    // gastos: solo dueño y encargado (el profesional ve nada más que lo que cobró él)
+    const [p, t, g] = await Promise.all([loadPayments(b.id, from, to), loadPorCobrar(b.id, dayRange(addDays(hoy, -7)).from, soloPro), gestor ? loadExpenses(b.id, desde, hoy) : []]);
+    setPagos(p); setGastos(g); setPendientes(t);
+  }, [b.id, hoy, rango, gestor, soloPro]);
   useEffect(() => { load(); }, [load]);
   useLive(b.id, VIVO, load);
 
@@ -48,8 +49,8 @@ export default function Caja() {
 
   return (
     <div className="space-y-5 max-w-[680px]">
-      <PageHeader eyebrow="Caja" title="Tu caja">
-        <Button variant="secundario" onClick={() => setGasto(null)}><Minus className="size-4" /> Gasto</Button>
+      <PageHeader eyebrow="Caja" title={gestor ? "Tu caja" : "Tus cobros"}>
+        {gestor && <Button variant="secundario" onClick={() => setGasto(null)}><Minus className="size-4" /> Gasto</Button>}
         <Button onClick={() => setSuelto(true)}><Plus className="size-4" /> Cobro</Button>
       </PageHeader>
 
@@ -58,27 +59,29 @@ export default function Caja() {
 
       <section className="tarjeta-tinta relative rounded-[var(--radius-card)] p-5 overflow-hidden" aria-label="Resumen del período">
         <Icon3D src={ICONO.bolsa} size={80} className="absolute -top-1 right-1 rotate-6 animate-flota" />
-        <p className="text-[13px] text-white/60">Ganancia {RANGO[rango]}</p>
+        <p className="text-[13px] text-white/60">{gestor ? "Ganancia" : "Cobraste"} {RANGO[rango]}</p>
         <Money value={total - gastado} className="block text-[48px] mt-2" />
-        <p className="text-[13px] text-white/60 mt-2">{pagos === null ? " " : "Lo que cobraste menos lo que gastaste"}</p>
+        <p className="text-[13px] text-white/60 mt-2">{pagos === null ? " " : gestor ? "Lo que cobraste menos lo que gastaste" : "Solo lo que cobraste vos"}</p>
         <dl className="grid grid-cols-2 gap-4 mt-5 pt-4 border-t border-white/10">
           <div>
-            <dt className="text-[12px] text-white/60">Cobrado</dt>
-            <dd className="num text-[20px] font-semibold tracking-[-0.02em] mt-0.5">{money(total)}</dd>
+            <dt className="text-[12px] text-white/60">{gestor ? "Cobrado" : "Efectivo"}</dt>
+            <dd className="num text-[20px] font-semibold tracking-[-0.02em] mt-0.5">{money(gestor ? total : efectivo)}</dd>
           </div>
           <div>
-            <dt className="text-[12px] text-white/60">Gastado</dt>
-            <dd className="num text-[20px] font-semibold tracking-[-0.02em] mt-0.5">{gastado > 0 ? "−" : ""}{money(gastado)}</dd>
+            <dt className="text-[12px] text-white/60">{gestor ? "Gastado" : "Transferencia"}</dt>
+            <dd className="num text-[20px] font-semibold tracking-[-0.02em] mt-0.5">{gestor ? `${gastado > 0 ? "−" : ""}${money(gastado)}` : money(transf)}</dd>
           </div>
         </dl>
       </section>
 
-      <Segmented label="Qué ver" value={ver} onChange={setVer}
-        options={[{ value: "ingresos", label: `Ingresos${pagos && lista.length ? ` · ${lista.length}` : ""}` }, { value: "gastos", label: `Gastos${gastos.length ? ` · ${gastos.length}` : ""}` }]} />
+      {gestor && (
+        <Segmented label="Qué ver" value={ver} onChange={setVer}
+          options={[{ value: "ingresos", label: `Ingresos${pagos && lista.length ? ` · ${lista.length}` : ""}` }, { value: "gastos", label: `Gastos${gastos.length ? ` · ${gastos.length}` : ""}` }]} />
+      )}
 
       {ver === "ingresos" && (
         <>
-          {total > 0 && (
+          {total > 0 && gestor && (
             <Card className="p-4">
               <div className="h-1.5 rounded-full bg-hueso-2 overflow-hidden" aria-hidden>
                 <div className="h-full bg-tinta rounded-full transition-[width] duration-700 ease-[var(--ease-salida)]" style={{ width: `${pctEf}%` }} />
@@ -98,11 +101,14 @@ export default function Caja() {
 
           {pendientes.length > 0 && (
             <section>
-              <h2 className="subtitulo mb-3 flex items-center gap-2"><Icon3D src={ICONO.campana} size={22} className="!drop-shadow-none" /> Turnos para cobrar</h2>
+              <h2 className="subtitulo mb-3 flex items-center gap-2"><Icon3D src={ICONO.campana} size={22} className="!drop-shadow-none" /> Por cobrar<span className="text-tinta-3 font-medium num -ml-0.5">· {money(pendientes.reduce((s, t) => s + Number(t.price), 0))}</span></h2>
               <Card className="divide-y divide-linea">
                 {pendientes.map((t) => (
                   <div key={t.id} className="flex items-center gap-3 px-4 min-h-[76px] py-3">
-                    <span className="num font-semibold text-[17px] tracking-[-0.02em] w-12 shrink-0">{timeOf(t.starts_at)}</span>
+                    <span className="w-12 shrink-0">
+                      <span className="num block font-semibold text-[17px] tracking-[-0.02em]">{timeOf(t.starts_at)}</span>
+                      {localDate(new Date(t.starts_at)) !== hoy && <span className="num block text-[12px] text-tinta-3">{dayShort(t.starts_at)}</span>}
+                    </span>
                     <span className="flex-1 min-w-0">
                       <span className="block font-medium truncate">{t.clients?.name ?? "Cliente ocasional"}</span>
                       <span className="block text-[13px] text-tinta-3 truncate num">{t.service_name} · {money(t.price)}</span>

@@ -90,6 +90,29 @@ el número a 44–48 px con tracking -0.04em. Horas en listas: 17 px semibold.
 - Editor (`/panel/sitio/`): modos Editar · Tema · Organizar, deshacer/rehacer, vista previa real en un iframe que recibe
   el borrador por `postMessage`. Nada se publica hasta tocar Guardar (un solo botón naranja).
 
+- Lo que se edita por sección (todo en `businesses.site`): composición, textos (`superior`, `titulo`, `descripcion`, `boton`),
+  qué se muestra (`off`: lista de elementos apagados, ver `PARTES[parte].opciones`), servicios (`servicios.orden` / `.ocultos`)
+  y el encuadre de la portada (`encuadre`, en %). Un elemento nuevo que se pueda apagar = una opción en `PARTES` + `ve(sitio, parte, opcion)` en la web.
+- El panel del editor va en bloques (`Bloque`: tarjeta con eyebrow) e inputs de 44 px: Composición · Textos · Qué se muestra · el contenido de esa sección.
+- Vista previa (`components/editor/vista-previa.tsx`): al costado desde 768 px; en el celu, pantalla completa. El tamaño sale del ancho medido
+  y del alto de la ventana (nunca del contenedor). Mientras carga, esqueleto; si la página no avisa en 6 s se recarga sola y después ofrece reintentar.
+  Tocar una sección en la vista previa la abre en el panel (borde naranja = sección abierta: es interfaz del editor, no del sitio).
+
+## Agenda en grilla
+
+- `components/agenda-grilla.tsx`. Una columna por profesional (Día) o por día (Semana); 80 px por hora (15 min = 20 px), horas a la izquierda.
+- Turno = bloque con borde izquierdo de 3 px y fondo suave según estado: a confirmar (acento / alerta-suave), confirmado (ok / ok-suave),
+  atendido (tinta-3 / hueso-2), no vino (gris, tachado), cancelado (punteado, solo si se piden). Primera línea: hora + cliente; segunda: servicio.
+- Fuera de horario y recesos: fondo `hueso-2` liso. Bloqueos: rayado diagonal con candado. "Ahora": línea naranja de 2 px y la hora en una pastilla.
+- Tocar un hueco abre "Nuevo turno" con esa hora y esa persona. En el celu se ve una persona por vez (chips o deslizando).
+- Horas en los ajustes: `select` de a 15 min en 24 h (no `input type="time"`: en algunos navegadores muestra a. m. / p. m. y se corta).
+
+## Roles
+
+- `useBusiness()` da `rol`, `gestor` (dueño o encargado) y `proId`. El profesional ve Inicio, Agenda, Caja ("Tus cobros"), Clientes y Mi cuenta;
+  nada de gastos, caja total, Ajustes ni Mi sitio. La base lo respalda con RLS (0003): la interfaz no es la única barrera.
+- Etiqueta de rol: pastilla de 24 px (dueño en tinta, el resto en hueso-2).
+
 ## Gráficos
 
 Una sola serie, en `tinta`. Barras finas con punta redondeada de 4 px apoyadas en la base, 2 px entre barras,

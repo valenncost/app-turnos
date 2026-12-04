@@ -119,16 +119,25 @@ export function MoneyInput({ value, onChange, className, ...p }: Omit<React.Inpu
   );
 }
 
-export function Toggle({ on, onChange, label, hint }: { on: boolean; onChange: (v: boolean) => void; label: string; hint?: string }) {
+/** La perilla del interruptor (sin texto). `chico` para listas densas. */
+export function Perilla({ on, chico }: { on: boolean; chico?: boolean }) {
   return (
-    <button type="button" role="switch" aria-checked={on} onClick={() => onChange(!on)} className="w-full flex items-center gap-4 py-3.5 min-h-14 text-left rounded-xl">
-      <span className="flex-1">
-        <span className="block font-medium">{label}</span>
+    <span aria-hidden className={cx("rounded-full p-[3px] transition-colors duration-200 shrink-0", chico ? "w-[42px] h-[26px]" : "w-[52px] h-8", on ? "bg-tinta" : "bg-gris/60")}>
+      <span className={cx("block rounded-full bg-white shadow-[0_1px_3px_rgba(0,0,0,0.25)] transition-transform duration-200 ease-[var(--ease-salida)]",
+        chico ? "size-5" : "size-[26px]", on && (chico ? "translate-x-4" : "translate-x-5"))} />
+    </span>
+  );
+}
+
+export function Toggle({ on, onChange, label, hint, chico }: { on: boolean; onChange: (v: boolean) => void; label: string; hint?: string; chico?: boolean }) {
+  return (
+    <button type="button" role="switch" aria-checked={on} onClick={() => onChange(!on)}
+      className={cx("w-full flex items-center gap-4 text-left rounded-xl", chico ? "py-2 min-h-11" : "py-3.5 min-h-14")}>
+      <span className="flex-1 min-w-0">
+        <span className={cx("block font-medium", chico && "text-[15px]")}>{label}</span>
         {hint && <span className="block text-[13px] text-tinta-3 mt-0.5">{hint}</span>}
       </span>
-      <span className={cx("w-[52px] h-8 rounded-full p-[3px] transition-colors duration-200 shrink-0", on ? "bg-tinta" : "bg-gris/60")}>
-        <span className={cx("block size-[26px] rounded-full bg-white shadow-[0_1px_3px_rgba(0,0,0,0.25)] transition-transform duration-200 ease-[var(--ease-salida)]", on && "translate-x-5")} />
-      </span>
+      <Perilla on={on} chico={chico} />
     </button>
   );
 }
@@ -286,16 +295,29 @@ export function Sheet({ open, onClose, title, children, footer }: {
   );
 }
 
-/** true en pantallas de escritorio (≥1024px). En el primer render es false. */
-export function useEscritorio() {
+/** true si la pantalla tiene al menos ese ancho. En el primer render es false. */
+export function useAncho(min: number) {
   const [si, setSi] = useState(false);
   useEffect(() => {
-    const mq = window.matchMedia("(min-width: 1024px)");
+    const mq = window.matchMedia(`(min-width: ${min}px)`);
     const f = () => setSi(mq.matches);
     f(); mq.addEventListener("change", f);
     return () => mq.removeEventListener("change", f);
-  }, []);
+  }, [min]);
   return si;
+}
+/** true en pantallas de escritorio (≥1024px). En el primer render es false. */
+export const useEscritorio = () => useAncho(1024);
+
+/** Un valor que se recuerda en este navegador (vista elegida, filtros) */
+export function useRecordado<T extends string>(clave: string, inicial: T, validos: readonly T[]) {
+  const [v, setV] = useState<T>(inicial);
+  useEffect(() => {
+    try { const g = localStorage.getItem(clave) as T | null; if (g && validos.includes(g)) setV(g); } catch {}
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [clave]);
+  const poner = (n: T) => { setV(n); try { localStorage.setItem(clave, n); } catch {} };
+  return [v, poner] as const;
 }
 
 /** Guarda el último valor no nulo (para que una hoja no se vacíe mientras se cierra) */

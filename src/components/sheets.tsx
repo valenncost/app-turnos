@@ -2,21 +2,36 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import { toast } from "sonner";
-import { Check, ChevronRight, Search, Trash2 } from "lucide-react";
+import { CalendarClock, Check, ChevronRight, Search, Trash2 } from "lucide-react";
 import { supabase, errorMsg } from "@/lib/supabase";
-import { duration, localDate, money, toISO, timeOf, dayLong, waLink } from "@/lib/format";
+import { addDays, dayNum, duration, localDate, money, toISO, timeOf, dayLong, waLink, weekdayShort } from "@/lib/format";
 import { ICONO } from "@/lib/rubros";
-import type { Appointment, Client, Expense, Professional, Service } from "@/lib/data";
-import { Avatar, Button, Chip, Field, Input, MoneyInput, Segmented, Sheet, StatusPill, WhatsAppButton, btnBase, btnSize, btnVariant, cx, useLast } from "./ui";
+import { loadAppointments, loadBlocks, loadHorarios, type Appointment, type Block, type Client, type Expense, type Horarios, type Professional, type Service } from "@/lib/data";
+import { aHora, horaCorta, libres, minDelDia, ocupadosDe, tramosDe } from "@/lib/agenda";
+import { Avatar, Button, Chip, Empty, Field, Input, MoneyInput, Segmented, Sheet, Skeleton, StatusPill, WhatsAppButton, btnBase, btnSize, btnVariant, cx, useLast } from "./ui";
 
 const Label = ({ children }: { children: React.ReactNode }) => <p className="text-[13px] font-medium text-tinta-2 mb-2">{children}</p>;
 
+/** Próxima media hora (si el día es hoy); si no, las 10 */
+function proximaHora(date: string) {
+  if (date !== localDate()) return "10:00";
+  const [h, m] = timeOf(new Date().toISOString()).split(":").map(Number);
+  const t = Math.min(23 * 60 + 30, Math.ceil((h * 60 + m + 1) / 30) * 30);
+  return aHora(t);
+}
+
 /* ---------- Nuevo turno ---------- */
-export function NewAppointmentSheet({ open, onClose, businessId, professionals, services, defaultDate, onSaved }: {
+export function NewAppointmentSheet({ open, onClose, businessId, professionals, services, defaultDate, defaultTime, defaultProId, soloPro, allowPast, onSaved }: {
   open: boolean; onClose: () => void; businessId: string; professionals: Professional[]; services: Service[]; defaultDate: string; onSaved: () => void;
+  /** hora y profesional del hueco que se tocó en la grilla */
+  defaultTime?: string | null; defaultProId?: string | null;
+  /** rol profesional: solo puede agendarse a sí mismo */
+  soloPro?: string | null;
+  /** Ajustes → "Permitir cargar turnos pasados" */
+  allowPast?: boolean;
 }) {
   const activos = services.filter((s) => s.active);
-  const pros = professionals.filter((p) => p.active);
+  const pros = professionals.filter((p) => p.active && (!soloPro || p.id === soloPro));
   const [serviceId, setServiceId] = useState("");
   const [proId, setProId] = useState("");
   const [date, setDate] = useState(defaultDate);
@@ -31,7 +46,9 @@ export function NewAppointmentSheet({ open, onClose, businessId, professionals, 
 
   useEffect(() => {
     if (!open) return;
-    setDate(defaultDate); setServiceId(activos[0]?.id ?? ""); setProId(pros[0]?.id ?? "");
+    setDate(defaultDate); setServiceId(activos[0]?.id ?? "");
+    setProId(pros.find((p) => p.id === defaultProId)?.id ?? pros[0]?.id ?? "");
+    setTime(defaultTime ?? proximaHora(defaultDate));
     setClient(null); setQ(""); setNuevoNombre(""); setNuevoTel(""); setModo("buscar");
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [open]);
@@ -49,7 +66,8 @@ export function NewAppointmentSheet({ open, onClose, businessId, professionals, 
   }, [q, open, businessId]);
 
   const svc = activos.find((s) => s.id === serviceId);
-  const listo = Boolean(svc && proId && date && time && (modo === "ocasional" || (modo === "buscar" && client) || (modo === "nuevo" && nuevoNombre.trim().length >= 2)));
+  const pasado = Boolean(date && time) && !allowPast && new Date(toISO(date, time)).getTime() < Date.now() - 5 * 60000;
+  const listo = Boolean(svc && proId && date && time && !pasado && (modo === "ocasional" || (modo === "buscar" && client) || (modo === "nuevo" && nuevoNombre.trim().length >= 2)));
 
   async function guardar() {
     if (!svc) return toast.error("Elegí un servicio");
@@ -107,8 +125,9 @@ export function NewAppointmentSheet({ open, onClose, businessId, professionals, 
             </div>
           )}
           <div className="grid grid-cols-2 gap-3">
-            <Field label="Día"><Input type="date" value={date} onChange={(e) => setDate(e.target.value)} /></Field>
-            <Field label="Hora"><Input type="time" step={300} value={time} onChange={(e) => setTime(e.target.value)} className="num" /></Field>
+            <Field label="Día"><Input type="date" value={date} min={allowPast ? undefined : localDate()} onChange={(e) => setDate(e.target.value)} /></Field>
+            <Field label="Hora"><Input type="time" step={300} value={time} onChange={(e) => setTime(e.target.value)} className={cx("num", pasado && "!border-mal")} /></Field>
+            {pasado && <p role="alert" className="col-span-2 -mt-1 text-[13px] text-mal">Esa hora ya pasó. Para cargar turnos viejos, activá “Permitir cargar turnos pasados” en Ajustes.</p>}
           </div>
           <div>
             <Label>Cliente</Label>
@@ -160,16 +179,21 @@ export function NewAppointmentSheet({ open, onClose, businessId, professionals, 
 }
 
 /* ---------- Bloquear horario ---------- */
-export function BlockSheet({ open, onClose, businessId, defaultDate, onSaved }: {
+export function BlockSheet({ open, onClose, businessId, defaultDate, defaultProId, professionals = [], soloPro, onSaved }: {
   open: boolean; onClose: () => void; businessId: string; defaultDate: string; onSaved: () => void;
+  professionals?: Professional[]; defaultProId?: string | null; soloPro?: string | null;
 }) {
+  const pros = professionals.filter((p) => p.active && (!soloPro || p.id === soloPro));
+  const [quien, setQuien] = useState<string | null>(null); // null = todo el local
   const [date, setDate] = useState(defaultDate);
   const [desde, setDesde] = useState("13:00");
   const [hasta, setHasta] = useState("14:00");
   const [tipo, setTipo] = useState<"rango" | "dia">("rango");
   const [motivo, setMotivo] = useState("");
   const [saving, setSaving] = useState(false);
-  useEffect(() => { if (open) { setDate(defaultDate); setMotivo(""); setTipo("rango"); } }, [open, defaultDate]);
+  useEffect(() => {
+    if (open) { setDate(defaultDate); setMotivo(""); setTipo("rango"); setQuien(soloPro ?? defaultProId ?? null); }
+  }, [open, defaultDate, defaultProId, soloPro]);
 
   const todoElDia = tipo === "dia";
   const mal = !todoElDia && hasta <= desde;
@@ -177,7 +201,7 @@ export function BlockSheet({ open, onClose, businessId, defaultDate, onSaved }: 
   async function guardar() {
     setSaving(true);
     const { error } = await supabase.from("blocks").insert({
-      business_id: businessId,
+      business_id: businessId, professional_id: quien,
       starts_at: toISO(date, todoElDia ? "00:00" : desde),
       ends_at: todoElDia ? new Date(new Date(toISO(date, "00:00")).getTime() + 86400000).toISOString() : toISO(date, hasta),
       reason: motivo.trim() || null,
@@ -192,6 +216,15 @@ export function BlockSheet({ open, onClose, businessId, defaultDate, onSaved }: 
       footer={<Button size="lg" className="w-full" loading={saving} disabled={mal || !date} onClick={guardar}>Bloquear</Button>}>
       <div className="space-y-5">
         <p className="text-[14px] text-tinta-3 -mt-1">En ese horario nadie va a poder reservar desde tu link.</p>
+        {pros.length > 1 && !soloPro && (
+          <div>
+            <Label>A quién</Label>
+            <div className="flex flex-wrap gap-2">
+              <Chip active={quien === null} onClick={() => setQuien(null)}>Todo el local</Chip>
+              {pros.map((p) => <Chip key={p.id} active={quien === p.id} onClick={() => setQuien(p.id)}>{p.name}</Chip>)}
+            </div>
+          </div>
+        )}
         <Field label="Día"><Input type="date" value={date} onChange={(e) => setDate(e.target.value)} /></Field>
         <Segmented label="Cuánto bloquear" value={tipo} onChange={setTipo} options={[{ value: "rango", label: "Un rato" }, { value: "dia", label: "Todo el día" }]} />
         {!todoElDia && (
@@ -288,8 +321,8 @@ export function CobrarSheet({ open, onClose, businessId, appointment, clientId, 
 /* ---------- Detalle de turno ---------- */
 const TOAST: Record<string, string> = { confirmado: "Turno confirmado", no_asistio: "Anotado: no vino", cancelado: "Turno cancelado" };
 
-export function AppointmentSheet({ appointment, onClose, onCobrar, onSaved }: {
-  appointment: Appointment | null; onClose: () => void; onCobrar: (a: Appointment) => void; onSaved: () => void;
+export function AppointmentSheet({ appointment, onClose, onCobrar, onReprogramar, onSaved }: {
+  appointment: Appointment | null; onClose: () => void; onCobrar: (a: Appointment) => void; onReprogramar?: (a: Appointment) => void; onSaved: () => void;
 }) {
   const [saving, setSaving] = useState<string | null>(null);
   const [confirmar, setConfirmar] = useState(false);
@@ -321,10 +354,11 @@ export function AppointmentSheet({ appointment, onClose, onCobrar, onSaved }: {
         <>
           <Button size="lg" variant="acento" className="w-full" onClick={() => onCobrar(a)}>Cobrar <span className="num">{money(a.price)}</span></Button>
           <div className="grid grid-cols-2 gap-2">
+            {onReprogramar && <Button variant="secundario" onClick={() => onReprogramar(a)}><CalendarClock className="size-4" /> Reprogramar</Button>}
             {a.status === "reservado"
               ? <Button variant="secundario" loading={saving === "confirmado"} onClick={() => cambiar("confirmado")}><Check className="size-4" /> Confirmar</Button>
               : <Button variant="secundario" loading={saving === "no_asistio"} onClick={() => cambiar("no_asistio")}>No vino</Button>}
-            <Button variant="fantasma" className="text-mal" onClick={() => setConfirmar(true)}>Cancelar turno</Button>
+            <Button variant="fantasma" className={cx("text-mal", onReprogramar && "col-span-2")} onClick={() => setConfirmar(true)}>Cancelar turno</Button>
           </div>
         </>
       )) : undefined}>
@@ -340,6 +374,7 @@ export function AppointmentSheet({ appointment, onClose, onCobrar, onSaved }: {
             <div><dt className="text-tinta-3 text-[12px]">Origen</dt><dd className="font-medium text-[16px]">{a.source === "web" ? "Reservó online" : "Cargado a mano"}</dd></div>
             {a.professionals?.name && <div><dt className="text-tinta-3 text-[12px]">Atiende</dt><dd className="font-medium text-[16px]">{a.professionals.name}</dd></div>}
           </dl>
+          {a.rescheduled_from && <p className="text-[13px] text-tinta-3 mt-4 flex items-center gap-1.5 num"><CalendarClock className="size-4 shrink-0" /><span className="first-letter:uppercase">Reprogramado: antes era el {dayLong(a.rescheduled_from)} a las {timeOf(a.rescheduled_from)}</span></p>}
           {a.notes && <p className="text-[14px] text-tinta-2 mt-4 p-3 rounded-xl bg-hueso">“{a.notes}”</p>}
         </div>
 
@@ -360,6 +395,182 @@ export function AppointmentSheet({ appointment, onClose, onCobrar, onSaved }: {
         {wa && <WhatsAppButton href={wa} className="w-full" />}
       </div>
     </Sheet>
+  );
+}
+
+/* ---------- Reprogramar: día, con quién y los horarios libres ---------- */
+export function ReprogramarSheet({ appointment, onClose, businessId, professionals, soloPro, allowPast, paso = 15, onSaved }: {
+  appointment: Appointment | null; onClose: () => void; businessId: string; professionals: Professional[];
+  soloPro?: string | null; allowPast?: boolean; paso?: number; onSaved: () => void;
+}) {
+  const a = useLast(appointment);
+  const hoy = localDate();
+  const pros = professionals.filter((p) => p.active && (!soloPro || p.id === soloPro));
+  const [dia, setDia] = useState(hoy);
+  const [proId, setProId] = useState("");
+  const [horarios, setHorarios] = useState<Horarios | null>(null);
+  const [delDia, setDelDia] = useState<{ turnos: Appointment[]; bloqueos: Block[] } | null>(null);
+  const [min, setMin] = useState<number | null>(null);
+  const [saving, setSaving] = useState(false);
+  const abierto = !!appointment;
+
+  useEffect(() => {
+    if (!appointment) return;
+    const d = localDate(new Date(appointment.starts_at));
+    setDia(d < hoy ? hoy : d); setProId(appointment.professional_id); setMin(null);
+    loadHorarios(businessId).then(setHorarios);
+  }, [appointment, businessId, hoy]);
+  useEffect(() => {
+    if (!abierto) return;
+    setDelDia(null);
+    let vivo = true;
+    const from = toISO(dia, "00:00"), to = toISO(addDays(dia, 1), "00:00");
+    Promise.all([loadAppointments(businessId, from, to), loadBlocks(businessId, from, to)]).then(([turnos, bloqueos]) => { if (vivo) setDelDia({ turnos, bloqueos }); });
+    return () => { vivo = false; };
+  }, [abierto, businessId, dia]);
+
+  const dur = a ? Math.round((new Date(a.ends_at).getTime() - new Date(a.starts_at).getTime()) / 60000) : 30;
+  const dias = useMemo(() => Array.from({ length: 21 }, (_, i) => addDays(hoy, i)), [hoy]);
+  const opciones = useMemo(() => {
+    if (!a || !horarios || !delDia || !proId) return null;
+    const desde = !allowPast && dia === hoy ? minDelDia(new Date().toISOString(), dia) : 0;
+    const actual = a.professional_id === proId && localDate(new Date(a.starts_at)) === dia ? minDelDia(a.starts_at, dia) : -1;
+    return libres({ tramos: tramosDe(horarios, proId, dia), dur, paso, desde, ocupados: ocupadosDe(delDia.turnos, delDia.bloqueos, proId, dia, a.id) }).filter((m) => m !== actual);
+  }, [a, horarios, delDia, proId, dia, hoy, dur, paso, allowPast]);
+  if (!a) return null;
+
+  async function guardar() {
+    if (min === null) return;
+    setSaving(true);
+    const inicio = toISO(dia, aHora(min));
+    const cambio = { starts_at: inicio, ends_at: new Date(new Date(inicio).getTime() + dur * 60000).toISOString(), professional_id: proId };
+    let { error } = await supabase.from("appointments").update({ ...cambio, rescheduled_from: a!.starts_at }).eq("id", a!.id);
+    // base sin la migración 0003: se mueve igual, sin anotar de dónde venía
+    if (error?.message.includes("rescheduled_from")) ({ error } = await supabase.from("appointments").update(cambio).eq("id", a!.id));
+    setSaving(false);
+    if (error) return toast.error(errorMsg(error));
+    toast.success(`Turno movido al ${weekdayShort(dia)} ${dayNum(dia)} a las ${horaCorta(min)}`);
+    onSaved(); onClose();
+  }
+
+  const grupos = [{ l: "Mañana", h: (opciones ?? []).filter((m) => m < 13 * 60) }, { l: "Tarde", h: (opciones ?? []).filter((m) => m >= 13 * 60) }].filter((g) => g.h.length);
+  return (
+    <Sheet open={abierto} onClose={onClose} title="Reprogramar turno"
+      footer={<Button size="lg" className="w-full" loading={saving} disabled={min === null} onClick={guardar}>
+        {min === null ? "Elegí un horario" : <>Mover <span className="num opacity-60 font-medium first-letter:uppercase">· {weekdayShort(dia)} {dayNum(dia)} · {horaCorta(min)}</span></>}
+      </Button>}>
+      <div className="space-y-5">
+        <div className="flex items-center gap-3 bg-tarjeta border border-linea rounded-2xl p-3.5">
+          <Avatar name={a.clients?.name ?? "?"} size={40} />
+          <div className="min-w-0">
+            <p className="font-medium truncate">{a.clients?.name ?? "Cliente ocasional"}</p>
+            <p className="text-[13px] text-tinta-3 truncate num">{a.service_name} · {duration(dur)} · ahora {weekdayShort(localDate(new Date(a.starts_at)))} {dayNum(localDate(new Date(a.starts_at)))}, {timeOf(a.starts_at)}</p>
+          </div>
+        </div>
+
+        <div>
+          <Label>Día</Label>
+          <div className="flex gap-2 overflow-x-auto -mx-5 px-5 pb-1 sin-scrollbar snap-x scroll-px-5" role="listbox" aria-label="Día">
+            {dias.map((d) => {
+              const on = d === dia;
+              return (
+                <button key={d} type="button" role="option" aria-selected={on} aria-label={dayLong(toISO(d, "12:00"))} onClick={() => { setDia(d); setMin(null); }}
+                  className={cx("snap-start shrink-0 w-[54px] h-[64px] rounded-[14px] flex flex-col items-center justify-center gap-0.5 border transition-[background-color,border-color,transform] duration-200 ease-[var(--ease-salida)] active:scale-90",
+                    on ? "bg-tinta text-white border-tinta" : "bg-tarjeta border-linea hover:border-gris")}>
+                  <span className={cx("text-[11px] font-medium capitalize", on ? "text-white/60" : "text-tinta-3")}>{d === hoy ? "Hoy" : weekdayShort(d)}</span>
+                  <span className="num text-[17px] font-semibold tracking-[-0.02em]">{dayNum(d)}</span>
+                </button>
+              );
+            })}
+          </div>
+        </div>
+
+        {pros.length > 1 && (
+          <div>
+            <Label>Con quién</Label>
+            <div className="flex flex-wrap gap-2">
+              {pros.map((p) => <Chip key={p.id} active={proId === p.id} onClick={() => { setProId(p.id); setMin(null); }}>{p.name}</Chip>)}
+            </div>
+          </div>
+        )}
+
+        <div>
+          <Label>Horarios libres</Label>
+          {opciones === null ? (
+            <div className="grid grid-cols-4 gap-2" aria-busy="true">{Array.from({ length: 8 }).map((_, i) => <Skeleton key={i} className="h-11 !rounded-[12px]" />)}</div>
+          ) : grupos.length === 0 ? (
+            <Empty img={ICONO.zzz} title="Ese día no tiene lugar" text="Probá con otro día o con otra persona del equipo." />
+          ) : (
+            <div className="space-y-4 animate-aparece">
+              {grupos.map((g) => (
+                <div key={g.l}>
+                  <p className="eyebrow mb-2">{g.l}</p>
+                  <div className="grid grid-cols-4 gap-2" role="radiogroup" aria-label={`Horarios de la ${g.l.toLowerCase()}`}>
+                    {g.h.map((m) => (
+                      <button key={m} type="button" role="radio" aria-checked={min === m} onClick={() => setMin(m)}
+                        className={cx("h-11 rounded-[12px] border num font-semibold tracking-[-0.01em] transition-[background-color,border-color,color,transform] duration-150 active:scale-90",
+                          min === m ? "bg-tinta text-white border-tinta" : "bg-tarjeta border-linea hover:border-gris")}>
+                        {horaCorta(m)}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+              ))}
+            </div>
+          )}
+        </div>
+      </div>
+    </Sheet>
+  );
+}
+
+/* ---------- Bloqueo: verlo y quitarlo (desde la grilla) ---------- */
+export function BloqueoSheet({ bloqueo, onClose, quien, puede = true, onSaved }: {
+  bloqueo: Block | null; onClose: () => void; quien?: string; puede?: boolean; onSaved: () => void;
+}) {
+  const k = useLast(bloqueo);
+  const [saving, setSaving] = useState(false);
+  if (!k) return null;
+  async function quitar() {
+    setSaving(true);
+    const { error } = await supabase.from("blocks").delete().eq("id", k!.id);
+    setSaving(false);
+    if (error) return toast.error(errorMsg(error));
+    toast.success("Bloqueo quitado"); onSaved(); onClose();
+  }
+  const todoElDia = new Date(k.ends_at).getTime() - new Date(k.starts_at).getTime() >= 86400000;
+  return (
+    <Sheet open={!!bloqueo} onClose={onClose} title="Horario bloqueado"
+      footer={puede ? <Button variant="peligro" className="w-full" loading={saving} onClick={quitar}><Trash2 className="size-4" /> Quitar bloqueo</Button> : undefined}>
+      <div className="bg-tarjeta border border-linea rounded-[var(--radius-card)] p-5">
+        <p className="text-[13px] text-tinta-3 first-letter:uppercase">{dayLong(k.starts_at)}</p>
+        <p className="num text-[32px] font-semibold tracking-[-0.04em] leading-none mt-2 whitespace-nowrap">
+          {todoElDia ? "Todo el día" : <>{timeOf(k.starts_at)}<span className="text-gris font-medium"> – {timeOf(k.ends_at)}</span></>}
+        </p>
+        <dl className="mt-4 pt-4 border-t border-linea grid grid-cols-2 gap-y-3">
+          <div><dt className="text-tinta-3 text-[12px]">A quién</dt><dd className="font-medium">{quien ?? "Todo el local"}</dd></div>
+          <div><dt className="text-tinta-3 text-[12px]">Motivo</dt><dd className="font-medium">{k.reason || "Sin motivo"}</dd></div>
+        </dl>
+      </div>
+      {!puede && <p className="text-[13px] text-tinta-3 mt-3">Este bloqueo es de todo el local: lo quita el dueño o un encargado.</p>}
+    </Sheet>
+  );
+}
+
+/** Todo lo que se hace con un turno: verlo, cobrarlo, reprogramarlo */
+export function TurnoAcciones({ turno, onClose, businessId, professionals, soloPro, allowPast, paso, onSaved }: {
+  turno: Appointment | null; onClose: () => void; businessId: string; professionals: Professional[];
+  soloPro?: string | null; allowPast?: boolean; paso?: number; onSaved: () => void;
+}) {
+  const [cobrar, setCobrar] = useState<Appointment | null>(null);
+  const [mover, setMover] = useState<Appointment | null>(null);
+  return (
+    <>
+      <AppointmentSheet appointment={turno} onClose={onClose} onSaved={onSaved}
+        onCobrar={(a) => { onClose(); setCobrar(a); }} onReprogramar={(a) => { onClose(); setMover(a); }} />
+      <CobrarSheet open={!!cobrar} onClose={() => setCobrar(null)} businessId={businessId} appointment={cobrar} suggested={Number(cobrar?.price ?? 0)} title="Cobrar turno" onSaved={onSaved} />
+      <ReprogramarSheet appointment={mover} onClose={() => setMover(null)} businessId={businessId} professionals={professionals} soloPro={soloPro} allowPast={allowPast} paso={paso} onSaved={onSaved} />
+    </>
   );
 }
 
