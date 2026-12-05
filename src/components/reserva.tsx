@@ -11,6 +11,7 @@ import { bajarIcs, googleCalendar, type Evento } from "@/lib/agenda";
 import { Avatar, Empty, Field, Icon3D, IconButton, Img, Input, Sheet, Skeleton, StatusPill, WhatsAppButton, btnBase, btnSize, cx } from "./ui";
 import { LogoMini } from "./sitio-publico";
 import { TarjetaEnTurno } from "./sellos";
+import { Confeti } from "./confeti";
 import type { TarjetaMini } from "@/lib/data";
 
 type Slot = { starts_at: string; professional_id: string };
@@ -22,7 +23,9 @@ export function Reserva({ data, pre, vista, onClose }: { data: Publico; pre: Pre
   const b = data.business;
   const varios = data.professionals.length > 1;
   const pasos = useMemo(() => [0, ...(varios && !pre.proId ? [1] : []), 2, 3], [varios, pre.proId]);
-  const [step, setStep] = useState(pre.serviceId ? pasos[1] : 0);
+  const [step, setPaso] = useState(pre.serviceId ? pasos[1] : 0);
+  const [sentido, setSentido] = useState<1 | -1>(1); // hacia dónde se mueve entre pasos (para la transición)
+  const setStep = (n: number) => { setSentido(pasos.indexOf(n) >= pasos.indexOf(step) ? 1 : -1); setPaso(n); };
   const [serviceId, setServiceId] = useState<string | null>(pre.serviceId ?? null);
   const [proId, setProId] = useState<string | null>(pre.proId ?? null); // null = cualquiera
   const [dia, setDia] = useState(localDate());
@@ -117,6 +120,7 @@ export function Reserva({ data, pre, vista, onClose }: { data: Publico; pre: Pre
           <IconButton label="Cerrar" onClick={onClose}><X className="size-5" /></IconButton>
         </header>
 
+        {done && <Confeti color={b.brand_color ?? undefined} />}
         <div ref={cuerpo} className="flex-1 overflow-y-auto overscroll-contain px-5 pt-5 pb-8">
           {done && svc && slot ? (
             <div className="animate-sube space-y-6">
@@ -155,7 +159,11 @@ export function Reserva({ data, pre, vista, onClose }: { data: Publico; pre: Pre
             <>
               <div className="flex items-center gap-3 mb-5">
                 <div className="flex gap-1.5 flex-1" role="progressbar" aria-label="Avance de la reserva" aria-valuemin={1} aria-valuemax={pasos.length} aria-valuenow={idx + 1}>
-                  {pasos.map((p, i) => <span key={p} className={cx("h-1.5 flex-1 rounded-full transition-colors duration-300", i <= idx ? "bg-marca" : "bg-hueso-2")} />)}
+                  {pasos.map((p, i) => (
+                    <span key={p} className="h-1.5 flex-1 rounded-full bg-hueso-2 overflow-hidden">
+                      <span className={cx("block h-full rounded-full bg-marca origin-left transition-transform duration-500 ease-[var(--ease-salida)]", i <= idx ? "scale-x-100" : "scale-x-0")} />
+                    </span>
+                  ))}
                 </div>
                 <span className="eyebrow num">{idx + 1} de {pasos.length}</span>
               </div>
@@ -172,6 +180,7 @@ export function Reserva({ data, pre, vista, onClose }: { data: Publico; pre: Pre
                 </div>
               )}
 
+              <div key={step} className={sentido > 0 ? "paso-entra" : "paso-vuelve"}>
               {step === 0 && (
                 <section className="space-y-2.5">
                   <h2 className={h2}>¿Qué te querés hacer?</h2>
@@ -273,6 +282,7 @@ export function Reserva({ data, pre, vista, onClose }: { data: Publico; pre: Pre
                   )}
                 </form>
               )}
+              </div>
             </>
           )}
         </div>

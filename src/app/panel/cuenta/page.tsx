@@ -1,7 +1,8 @@
 "use client";
 import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
-import { LogOut, Monitor, Moon, Sun, Trash2, TriangleAlert } from "lucide-react";
+import Link from "next/link";
+import { ArrowRight, ChevronRight, LogOut, Monitor, Moon, ShieldCheck, Sun, Trash2, TriangleAlert } from "lucide-react";
 import { toast } from "sonner";
 import { supabase, errorMsg } from "@/lib/supabase";
 import { ROL, useBusiness } from "@/lib/useBusiness";
@@ -9,7 +10,9 @@ import { loadCatalog, loadHorarios, type Horarios, type Professional } from "@/l
 import { aSemana, conHorarioPropio } from "@/lib/agenda";
 import { useTema, type Tema } from "@/lib/tema";
 import { ICONO } from "@/lib/rubros";
-import { Avatar, Aviso, Button, Card, Field, Img, Input, PageHeader, Seccion, Sheet, Volver, cx } from "@/components/ui";
+import { APP_NAME } from "@/lib/brand";
+import { ESTADO_PLAN, diasHasta, enDias, fechaLarga, finDe, precio, type Suscripcion } from "@/lib/plan";
+import { Avatar, Aviso, Button, Card, Field, Icon3D, Img, Input, PageHeader, Seccion, Sheet, Volver, btnBase, btnSize, btnVariant, cx } from "@/components/ui";
 import { DIAS } from "@/components/ajustes/horario-editor";
 
 const TEMAS: { id: Tema; l: string; d: string; icon: typeof Sun }[] = [
@@ -20,7 +23,7 @@ const TEMAS: { id: Tema; l: string; d: string; icon: typeof Sun }[] = [
 
 export default function Cuenta() {
   const router = useRouter();
-  const { business, user, rol, proId, reload } = useBusiness();
+  const { business, user, rol, proId, reload, plan, admin, sedes } = useBusiness();
   const b = business!;
   const { tema, oscuro, elegir } = useTema();
   const meta = (user?.user_metadata ?? {}) as { full_name?: string; phone?: string };
@@ -104,6 +107,19 @@ export default function Cuenta() {
         </Card>
       </Seccion>
 
+      {plan && (
+        <Seccion icon={ICONO.corona} title="Tu plan" text={plan.principal ? `Lo maneja la sede principal (${plan.principal}).` : "Lo que pagás por mes y hasta cuándo."}>
+          <ResumenPlan plan={plan} />
+          {rol === "dueno" && (
+            <Link href="/panel/sedes/" className="mt-3 flex items-center gap-3 px-4 min-h-[60px] bg-tarjeta border border-linea shadow-card rounded-[var(--radius-card)] transition-colors hover:border-gris">
+              <Icon3D src={ICONO.tienda} size={28} className="!drop-shadow-none" />
+              <span className="flex-1 min-w-0"><span className="block text-[15px] font-semibold tracking-[-0.01em]">Sedes</span><span className="block text-[13px] text-tinta-3 truncate">{sedes.length > 1 ? `Tenés ${sedes.length} sedes en esta cuenta` : "¿Abrís otro local? Sumalo como sede"}</span></span>
+              <ChevronRight className="size-5 text-gris" />
+            </Link>
+          )}
+        </Seccion>
+      )}
+
       <Seccion icon={ICONO.luna} title="Apariencia" text={tema === "sistema" ? `Automático: ahora se ve ${oscuro ? "oscuro" : "claro"}, como tu dispositivo.` : "Vale para este dispositivo."}>
         <div role="radiogroup" aria-label="Apariencia de la app" className="grid grid-cols-3 gap-2.5">
           {TEMAS.map(({ id, l, d, icon: I }) => {
@@ -149,6 +165,16 @@ export default function Cuenta() {
         </Card>
       </Seccion>
 
+      {admin && (
+        <Seccion icon={ICONO.ajustes} title={`Admin de ${APP_NAME}`} text="Solo lo ven los administradores de la plataforma.">
+          <Link href="/admin/" className="flex items-center gap-3 px-4 min-h-[64px] bg-tarjeta border border-linea shadow-card rounded-[var(--radius-card)] transition-colors hover:border-gris">
+            <span className="size-10 rounded-[12px] bg-tinta text-sobre grid place-items-center shrink-0"><ShieldCheck className="size-[18px]" /></span>
+            <span className="flex-1 min-w-0"><span className="block text-[15px] font-semibold tracking-[-0.01em]">Panel de administración</span><span className="block text-[13px] text-tinta-3 truncate">Negocios, pruebas, pagos y planes</span></span>
+            <ChevronRight className="size-5 text-gris" />
+          </Link>
+        </Seccion>
+      )}
+
       {rol === "dueno" && (
         <Seccion icon={ICONO.tacho} title="Eliminar el negocio" text="Para cuando no lo vas a usar más.">
           <Card className="p-4 flex flex-wrap items-center gap-3">
@@ -163,6 +189,35 @@ export default function Cuenta() {
   );
 }
 
+/** Tarjeta corta con el estado del plan y el acceso a "Tu plan" */
+function ResumenPlan({ plan: s }: { plan: Suscripcion }) {
+  const e = ESTADO_PLAN[s.estado];
+  const d = diasHasta(finDe(s));
+  const fin = finDe(s);
+  const titulo = s.estado === "prueba" ? "Prueba gratis" : s.plan ? `Plan ${s.plan.name}` : "Sin plan";
+  const detalle =
+    s.estado === "prueba" ? `Te ${d === 1 ? "queda 1 día" : `quedan ${d} días`}${s.plan ? ` · después seguís con ${s.plan.name}` : ""}`
+    : s.estado === "activo" ? `${s.plan ? `${precio(s.plan.price)} por mes` : ""}${fin ? ` · ${s.provider === "manual" ? "pago hasta el" : "se renueva el"} ${fechaLarga(fin)}` : ""}`
+    : s.estado === "en_mora" ? "No pudimos cobrar el último mes"
+    : s.estado === "baja" ? `Lo diste de baja · tenés acceso hasta ${fin ? `el ${fechaLarga(fin)}` : enDias(d)}`
+    : s.estado === "suspendido" ? "La cuenta está suspendida"
+    : s.status === "trial" ? "Tu prueba terminó: el panel está en solo lectura" : "Tu plan venció: el panel está en solo lectura";
+  return (
+    <Card className="p-4 flex flex-wrap items-center gap-x-4 gap-y-3">
+      <div className="flex-1 min-w-[200px]">
+        <p className="flex items-center gap-2 flex-wrap">
+          <span className="text-[17px] font-semibold tracking-[-0.02em]">{titulo}</span>
+          <span className={cx("inline-flex items-center gap-1.5 text-[12px] font-semibold h-[24px] pl-2 pr-2.5 rounded-full", e.clase)}><span className={cx("size-1.5 rounded-full", e.punto)} />{e.nombre}</span>
+        </p>
+        <p className="text-[13.5px] text-tinta-3 mt-1 num">{detalle}</p>
+      </div>
+      <Link href="/panel/plan/" className={cx(btnBase, btnSize.md, s.is_owner && (s.estado === "vencido" || s.estado === "prueba" || s.estado === "en_mora") ? btnVariant.primario : btnVariant.secundario, "max-sm:w-full")}>
+        {!s.is_owner ? "Ver el plan" : s.estado === "prueba" || s.estado === "vencido" ? "Ver planes" : "Administrar"} <ArrowRight className="size-4" />
+      </Link>
+    </Card>
+  );
+}
+
 /** Dos pasos: primero qué se pierde, después escribir el nombre del negocio */
 function EliminarSheet({ open, onClose }: { open: boolean; onClose: () => void }) {
   const router = useRouter();
@@ -173,6 +228,9 @@ function EliminarSheet({ open, onClose }: { open: boolean; onClose: () => void }
   const [saving, setSaving] = useState(false);
   useEffect(() => { if (open) { setPaso(1); setTexto(""); } }, [open]);
   const igual = texto.trim().toLowerCase() === b.name.trim().toLowerCase();
+  const { plan } = useBusiness();
+  // con un débito activo en Mercado Pago, primero hay que dar de baja el plan (si no, se sigue cobrando)
+  const conDebito = Boolean(plan && plan.provider === "mercadopago" && (plan.status === "active" || plan.status === "past_due") && plan.business_id === b.id && plan.usage.sites <= 1);
 
   async function eliminar() {
     setSaving(true);
@@ -187,7 +245,7 @@ function EliminarSheet({ open, onClose }: { open: boolean; onClose: () => void }
       footer={paso === 1 ? (
         <div className="grid grid-cols-2 gap-2">
           <Button variant="secundario" onClick={onClose}>No, me quedo</Button>
-          <Button variant="peligro" onClick={() => setPaso(2)}>Sí, seguir</Button>
+          <Button variant="peligro" disabled={conDebito} onClick={() => setPaso(2)}>Sí, seguir</Button>
         </div>
       ) : (
         <>
@@ -197,6 +255,7 @@ function EliminarSheet({ open, onClose }: { open: boolean; onClose: () => void }
       )}>
       {paso === 1 ? (
         <div className="space-y-4">
+          {conDebito && <Aviso tono="alerta">Tenés un plan con débito automático. <Link href="/panel/plan/" className="font-semibold underline underline-offset-2">Dalo de baja primero</Link>, así Mercado Pago no te lo sigue cobrando.</Aviso>}
           <div className="flex items-start gap-3 rounded-[16px] bg-mal-suave text-mal p-4">
             <TriangleAlert className="size-5 shrink-0 mt-0.5" />
             <p className="text-[14.5px] leading-snug"><span className="font-semibold">Se borra todo lo de {b.name}</span> y no hay forma de recuperarlo.</p>

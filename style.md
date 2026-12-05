@@ -74,14 +74,18 @@ el número a 44–48 px con tracking -0.04em. Horas en listas: 17 px semibold.
 - `Chip`: opciones sueltas (servicios, profesionales).
 - `Toggle`: `role="switch"`, 52×32.
 - `Card`, `PageHeader`, `Money`, `Avatar` (iniciales con tinte según el nombre), `StatusPill` (punto + texto).
+- Marca de la plataforma: `components/marca.tsx` (`Isotipo`, `Wordmark`, `Marca`, `MarcaLink`). Es el único lugar donde se dibuja el logo.
 - `Sheet`: sube desde abajo en el celu, centrada en escritorio; el botón principal va fijo en `footer`.
 - `Empty`, `FullMessage`: siempre con ícono 3D, una frase humana y, si se puede, una acción.
 - `Skeleton` / `SkeletonRows`: en cargas de contenido. Spinner solo adentro de botones.
 
 ## Web del negocio y Mi sitio
 
-- `/r/<slug>` es una página completa: barra fija (logo, anclas, Mis turnos, Reservar), portada y secciones
+- `/r/<slug>` es una página completa: barra fija (marca de la plataforma, anclas, Mis turnos, Reservar), portada y secciones
   (Servicios, Galería, Equipo, Ubicación, Contacto). La reserva se abre encima (`Reserva`): pantalla completa en el celu, ventana en escritorio.
+- Arriba a la izquierda va **la marca de la plataforma** (`MarcaLink`, lleva a la landing), también en `/turno` y `/tarjeta`. El negocio
+  (logo, nombre, fotos) va en el contenido: su logo aparece en la portada (se puede apagar: `portada.logo`).
+- Con las reservas apagadas o el plan vencido, la portada dice "No está tomando reservas online" y los botones pasan a WhatsApp.
 - Lo que se personaliza vive en `businesses.site` (ver `Sitio` en `src/lib/sitio.ts`): tema, orden y secciones ocultas,
   composición de cada sección y textos. El color va aparte, en `brand_color`.
 - Temas: `tema-claro`, `tema-oscuro`, `tema-clasico` (clases en `globals.css` que pisan los tokens). Los títulos usan `titular`,
@@ -126,8 +130,9 @@ Nada de dos ejes ni colores por barra.
 
 ## Modo oscuro
 
-- Solo el panel. `html.oscuro` pisa los tokens en `globals.css`; lo pone `Tema` según Mi cuenta → Apariencia (Automático / Claro / Oscuro,
-  guardado en `localStorage.tema`; sin nada guardado sigue al sistema). La web pública, `/turno` y `/tarjeta` no cambian: usan los temas del negocio.
+- Panel, admin, `/ingresar`, `/onboarding` y `/ayuda` (`CON_TEMA` en `lib/tema.ts`). `html.oscuro` pisa los tokens en `globals.css`; lo pone
+  `Tema` según Mi cuenta → Apariencia (Automático / Claro / Oscuro, guardado en `localStorage.tema`; sin nada guardado sigue al sistema).
+  La landing, la web pública, `/turno` y `/tarjeta` no cambian: la web usa los temas del negocio.
 - Texto sobre un fondo `tinta`: `text-sobre` (blanco en claro, tinta en oscuro). Nunca `bg-tinta text-white`.
 - Superficies: `bg-tarjeta`, nunca `bg-white` (salvo detrás de un QR). Velos sobre fotos y hojas: `bg-black/50–70`.
 - La tarjeta oscura (`tarjeta-tinta`) usa `--color-noche` y sigue con texto blanco en los dos modos.
@@ -138,6 +143,25 @@ Nada de dos ejes ni colores por barra.
 - Diferencia de caja (`Diferencia`): pastilla verde si cierra justo, alerta si sobra, roja si falta.
 - Tarjeta de sellos (`components/sellos.tsx`): fondo `marca`, sellos redondos (check = puesto, regalo = premio intermedio, trofeo = final).
 - Formularios nuevos: `Stepper` (− / +), `PctInput`, `Select`, `Aviso`, `Volver`.
+
+## Planes, sedes y avisos
+
+- `useBusiness()` da `plan` (suscripción con su `estado`: prueba · activo · en_mora · baja · vencido · suspendido), `lectura` (vencido o suspendido),
+  `sedes` y `admin`. Si la base todavía no tiene la migración 0005, `plan` es null y nada de esto aparece.
+- Cartel del plan (`AvisoPlan`): arriba del contenido, suave. Alerta cuando faltan 3 días o menos o no se pudo cobrar; rojo suave, fijo y con el
+  botón naranja "Activar mi plan" cuando venció. En solo lectura las escrituras se frenan antes de salir (`soloLectura` en `lib/supabase.ts`).
+- Estado del plan: pastilla `ESTADO_PLAN` (prueba en cielo, activo en ok, pago pendiente en alerta, vencido y suspendido en mal).
+- Tarjetas de plan: borde tinta de 1.5 px en el elegido; el naranja es solo para "Activar y pagar" / "Pagar".
+- Campanita (`Campana`): botón de 44 px con borde; contador naranja. En escritorio abre un panel flotante de 388 px; en el celu, una hoja.
+  Cada aviso: baldosa de 40 px con ícono lucide según el tipo, título, detalle y hace cuánto; punto naranja = sin leer.
+- Selector de sede (`SelectorSede`): solo si la cuenta está en más de una. Cambiar de sede recarga el panel en Inicio.
+
+## Admin de la plataforma (`/admin`)
+
+- Más denso que el panel (Stripe / Linear): barra lateral de 232 px con texto, tarjetas `Panel` de 18 px de radio con título en mayúsculas chicas,
+  tabla en escritorio y filas-tarjeta en el celu, números tabulares, filtros de 44 px. Una sola tarjeta oscura: el MRR.
+- Piezas en `components/admin.tsx`: `Panel`, `Dato`, `EstadoPlan`, `LogoNegocio`, `Barras` (conteos por semana).
+- Para quien no es admin la ruta "no existe" (mensaje de página no encontrada). La barrera real son las funciones `admin_*` de la base.
 
 ## Íconos
 
@@ -175,6 +199,19 @@ Sutil y rápido. Curva única `--ease-salida` (cubic-bezier(.22, 1, .36, 1)).
 - Hojas: 300 ms, suben desde abajo (celu) o aparecen con leve escala (escritorio).
 - Festejo: `animate-pop` en confirmaciones. `animate-flota` solo en el ícono protagonista.
 - `prefers-reduced-motion` apaga todo.
+
+### Web pública del negocio
+
+Premium y sutil, nunca cargado. Solo CSS + un `IntersectionObserver`; todo cuelga de `.con-motion` (se pone solo sin "reducir movimiento").
+
+- Portada: el texto entra escalonado (`hero-in` + `--i`, 80 ms entre líneas) y la foto con un zoom que se asienta (`hero-foto`, 1.08 → 1 en 1.5 s).
+  Parallax leve de la foto con `animation-timeline: view()` (sin JS; donde no existe, no hay parallax).
+- Al hacer scroll: lo que lleva `data-rev` aparece una vez al entrar en pantalla (fade + 18 px; `data-rev="zoom"` para fotos y la banda de contacto).
+  Se pone con `{...rev(i)}`; `i` escalona 60 ms. Las listas dentro de una tarjeta entran como un bloque; las grillas, ítem por ítem.
+- Las entradas usan `animation-fill-mode: backwards`: al terminar no dejan nada pisado, así el hover (levantar 2 px, zoom de la foto) y el press
+  (`scale .97–.98`) siguen andando.
+- Reserva: cada paso entra desde el lado hacia el que se avanza (`paso-entra` / `paso-vuelve`, 360 ms) y la barra de avance se llena.
+- Al confirmar: `Confeti` (canvas liviano, ~70 papelitos con el color del negocio, menos de 2 s, una sola vez).
 
 ## Voz
 
