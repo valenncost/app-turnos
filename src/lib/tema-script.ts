@@ -1,2 +1,2 @@
-/** Va en <head>: pone la clase del modo oscuro antes de pintar, para que el panel no parpadee en claro. Misma lógica que `aplicarTema`. */
-export const SCRIPT_TEMA = `(function(){try{if(location.pathname.indexOf('/panel')!==0)return;var t=localStorage.getItem('tema');if(t==='oscuro'||(t!=='claro'&&matchMedia('(prefers-color-scheme: dark)').matches))document.documentElement.classList.add('oscuro')}catch(e){}})()`;
+/** Va en <head>: pone la clase del modo oscuro antes de pintar, para que la app no parpadee en claro. Misma lógica que `aplicarTema`. */
+export const SCRIPT_TEMA = `(function(){try{if(!/^\\/(panel|admin|ingresar|onboarding|ayuda)(\\/|$)/.test(location.pathname))return;var t=localStorage.getItem('tema');if(t==='oscuro'||(t!=='claro'&&matchMedia('(prefers-color-scheme: dark)').matches))document.documentElement.classList.add('oscuro')}catch(e){}})()`;

@@ -133,7 +133,10 @@ export default function Home() {
 
       <footer className="flex items-center justify-between pt-8 text-[13px] text-tinta-3">
         <Brand className="text-[17px] text-tinta" />
-        <Link href="/ingresar" className="inline-flex items-center min-h-11 underline underline-offset-4 hover:text-tinta">Ya tengo cuenta</Link>
+        <nav className="flex items-center gap-5">
+          <Link href="/ayuda/" className="inline-flex items-center min-h-11 underline underline-offset-4 hover:text-tinta">Ayuda</Link>
+          <Link href="/ingresar" className="inline-flex items-center min-h-11 underline underline-offset-4 hover:text-tinta">Ya tengo cuenta</Link>
+        </nav>
       </footer>
     </main>
   );

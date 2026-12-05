@@ -9,6 +9,7 @@ import { marcaVars } from "@/lib/sitio";
 import { ICONO } from "@/lib/rubros";
 import { Brand, Button, FullMessage, Sheet, Skeleton, btnBase, btnSize, cx } from "@/components/ui";
 import { TarjetaSellos, estadoTarjeta } from "@/components/sellos";
+import { MarcaLink } from "@/components/marca";
 
 type Publica = {
   business: string; slug: string; rubro: string; logo_url: string | null; brand_color: string | null; online_booking: boolean; client: string;
@@ -62,7 +63,8 @@ export default function MiTarjeta() {
 
   if (noEsta) return <FullMessage img={ICONO.lupa} title="No encontramos esta tarjeta" text="Revisá el link: puede que esté incompleto. Si no, pedíselo de nuevo al local." />;
   if (!t) return (
-    <main className="min-h-dvh max-w-[440px] mx-auto px-5 py-8 space-y-5" aria-busy="true">
+    <main className="min-h-dvh max-w-[440px] mx-auto px-5 pt-2.5 pb-8 space-y-5" aria-busy="true">
+      <div className="h-11 flex items-center"><MarcaLink size={26} /></div>
       <Skeleton className="h-8 w-48" /><Skeleton className="h-[360px] !rounded-[26px]" /><Skeleton className="h-14 !rounded-[12px]" />
       <span className="sr-only" role="status">Cargando…</span>
     </main>
@@ -76,7 +78,8 @@ export default function MiTarjeta() {
   const texto = (m: MovimientoSello) => (m.kind === "canje" ? `Canjeaste: ${m.reward ?? "un premio"}` : m.stamps > 0 ? (m.stamps === 1 ? "Sumaste un sello" : `Sumaste ${m.stamps} sellos`) : `Se ${m.stamps === -1 ? "quitó un sello" : `quitaron ${-m.stamps} sellos`}`);
 
   return (
-    <main style={marcaVars(t.brand_color)} className="min-h-dvh max-w-[440px] mx-auto px-5 pt-8 pb-10">
+    <main style={marcaVars(t.brand_color)} className="min-h-dvh max-w-[440px] mx-auto px-5 pt-2.5 pb-10">
+      <div className="h-11 flex items-center mb-4"><MarcaLink size={26} /></div>
       <div className="animate-sube space-y-6">
         <header>
           <p className="eyebrow">{t.business}</p>

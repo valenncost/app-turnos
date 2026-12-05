@@ -3,18 +3,11 @@ import clsx from "clsx";
 import Link from "next/link";
 import { ArrowLeft, Minus, Plus, X } from "lucide-react";
 import { useEffect, useId, useRef, useState } from "react";
-import { APP_NAME } from "@/lib/brand";
 
 export const cx = clsx;
 
-/* ---------- Marca ---------- */
-export function Brand({ className }: { className?: string }) {
-  return (
-    <span className={cx("text-[21px] font-semibold tracking-[-0.04em]", className)}>
-      {APP_NAME}<span className="text-acento">.</span>
-    </span>
-  );
-}
+/* ---------- Marca: se define en `marca.tsx` ---------- */
+export { Wordmark as Brand } from "./marca";
 
 /* ---------- Ícono 3D (Fluent Emoji) ---------- */
 export function Icon3D({ src, size = 56, className, alt = "" }: { src: string; size?: number; className?: string; alt?: string }) {

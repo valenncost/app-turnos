@@ -53,8 +53,11 @@ export default function Sumate() {
         if (error) throw error;
         setMail(email.trim());
       }
-      const { error } = await supabase.rpc("accept_invite", { p_code: code });
+      const { data: sumado, error } = await supabase.rpc("accept_invite", { p_code: code });
       if (error) throw error;
+      // si la cuenta ya estaba en otra sede de la marca, el panel abre en la que se acaba de sumar
+      const sede = (sumado as { business_id?: string } | null)?.business_id;
+      if (sede) { try { localStorage.setItem("sede", sede); } catch {} }
       router.replace("/panel/");
     } catch (err) {
       const m = errorMsg(err);

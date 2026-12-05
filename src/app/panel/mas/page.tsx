@@ -4,6 +4,8 @@ import { ArrowUpRight, ChevronRight } from "lucide-react";
 import { ROL, useBusiness } from "@/lib/useBusiness";
 import { ICONO, rubroIcon } from "@/lib/rubros";
 import { Card, Icon3D, Img, PageHeader } from "@/components/ui";
+import { Campana } from "@/components/avisos";
+import { SelectorSede } from "@/components/sedes";
 
 type Item = { href: string; icon: string; t: string; d: string };
 const NEGOCIO: Item[] = [
@@ -17,7 +19,9 @@ const AJUSTES: Item[] = [
   { href: "/panel/ajustes/", icon: ICONO.ajustes, t: "Ajustes", d: "Servicios, equipo, horarios y reglas" },
 ];
 const PRO: Item[] = [{ href: "/panel/sueldos/", icon: ICONO.moneda, t: "Mis comisiones", d: "Lo que llevás ganado y lo que ya te pagaron" }];
-const CUENTA: Item = { href: "/panel/cuenta/", icon: ICONO.persona, t: "Mi cuenta", d: "Tus datos, modo oscuro y cerrar sesión" };
+const CUENTA: Item = { href: "/panel/cuenta/", icon: ICONO.persona, t: "Mi cuenta", d: "Tus datos, tu plan y modo oscuro" };
+const SEDES: Item = { href: "/panel/sedes/", icon: ICONO.tienda, t: "Sedes", d: "Todos tus locales, con su resumen" };
+const AYUDA: Item = { href: "/ayuda/", icon: ICONO.lupa, t: "Ayuda", d: "Preguntas frecuentes" };
 
 function Grupo({ titulo, items }: { titulo?: string; items: Item[] }) {
   return (
@@ -41,11 +45,11 @@ function Grupo({ titulo, items }: { titulo?: string; items: Item[] }) {
 
 /** En el celu, todo lo que no entra en la barra de abajo */
 export default function Mas() {
-  const { business, gestor, rol, user } = useBusiness();
+  const { business, gestor, rol, user, sedes } = useBusiness();
   const b = business!;
   return (
     <div className="space-y-6 max-w-[680px]">
-      <PageHeader eyebrow={ROL[rol].nombre} title="Más" />
+      <PageHeader eyebrow={ROL[rol].nombre} title="Más"><span className="lg:hidden flex gap-2"><Campana /><SelectorSede compacto /></span></PageHeader>
       <a href={`/r/${b.slug}`} target="_blank" rel="noreferrer" className="tarjeta-tinta rounded-[var(--radius-card)] flex items-center gap-4 p-4 transition-transform duration-150 active:scale-[0.98]">
         <span className="size-14 rounded-2xl bg-white/10 grid place-items-center shrink-0 overflow-hidden">
           {b.logo_url ? <Img src={b.logo_url} className="size-full object-cover" /> : <Icon3D src={rubroIcon(b.rubro)} size={38} />}
@@ -56,7 +60,9 @@ export default function Mas() {
         </span>
         <span className="h-11 px-3.5 rounded-[var(--radius-boton)] bg-white/10 text-[14px] font-semibold inline-flex items-center gap-1 shrink-0">Ver web <ArrowUpRight className="size-4" /></span>
       </a>
-      {gestor ? <><Grupo titulo="Tu negocio" items={NEGOCIO} /><Grupo titulo="Configuración" items={[...AJUSTES, CUENTA]} /></> : <Grupo items={[...PRO, CUENTA]} />}
+      {gestor
+        ? <><Grupo titulo="Tu negocio" items={[...NEGOCIO, ...(rol === "dueno" || sedes.length > 1 ? [SEDES] : [])]} /><Grupo titulo="Configuración" items={[...AJUSTES, CUENTA, AYUDA]} /></>
+        : <Grupo items={[...PRO, ...(sedes.length > 1 ? [SEDES] : []), CUENTA, AYUDA]} />}
     </div>
   );
 }

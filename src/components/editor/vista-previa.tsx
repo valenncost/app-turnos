@@ -87,7 +87,7 @@ export function VistaPrevia({ slug, datos, parte, foco, compu, lleno, margen = 1
     <div className="absolute inset-0 z-10 bg-hueso flex flex-col" role="status" aria-live="polite">
       {estado === "cargando" ? (
         <div className="p-5 space-y-4" aria-busy="true">
-          <div className="flex items-center gap-3"><Skeleton className="size-9 !rounded-[11px]" /><Skeleton className="h-4 w-28" /><Skeleton className="h-9 w-20 ml-auto" /></div>
+          <div className="flex items-center gap-2"><Skeleton className="size-7 !rounded-[9px]" /><Skeleton className="h-4 w-16" /><Skeleton className="h-9 w-20 ml-auto" /></div>
           <Skeleton className="h-40 !rounded-[20px]" />
           <Skeleton className="h-8 w-3/5" /><Skeleton className="h-4 w-4/5" />
           <Skeleton className="h-12 !rounded-[12px]" />

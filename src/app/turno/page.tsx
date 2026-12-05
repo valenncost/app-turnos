@@ -9,6 +9,7 @@ import { ICONO } from "@/lib/rubros";
 import { Brand, Button, Card, Chip, Empty, FullMessage, Icon3D, Sheet, Skeleton, StatusPill, btnBase, btnSize, btnVariant, cx, WhatsAppButton } from "@/components/ui";
 import { AgregarAlCalendario } from "@/components/reserva";
 import { TarjetaEnTurno } from "@/components/sellos";
+import { MarcaLink } from "@/components/marca";
 import type { TarjetaMini } from "@/lib/data";
 
 type Turno = {
@@ -161,7 +162,8 @@ export default function MiTurno() {
 
   if (notFound) return <FullMessage img={ICONO.lupa} title="No encontramos este turno" text="Revisá el link: puede que esté incompleto." />;
   if (!t) return (
-    <main className="min-h-dvh max-w-[480px] mx-auto px-5 py-10 space-y-5" aria-busy="true">
+    <main className="min-h-dvh max-w-[480px] mx-auto px-5 pt-2.5 pb-10 space-y-5" aria-busy="true">
+      <div className="h-11 flex items-center"><MarcaLink size={26} /></div>
       <Skeleton className="size-[72px] !rounded-[20px]" /><Skeleton className="h-9 w-64" /><Skeleton className="h-[280px] !rounded-[22px]" />
       <span className="sr-only" role="status">Cargando…</span>
     </main>
@@ -178,7 +180,8 @@ export default function MiTurno() {
   const hasta = (n: number) => (n > 0 ? `hasta ${n} h antes` : "hasta último momento");
 
   return (
-    <main className="min-h-dvh max-w-[480px] mx-auto px-5 py-10">
+    <main className="min-h-dvh max-w-[480px] mx-auto px-5 pt-2.5 pb-10">
+      <div className="h-11 flex items-center mb-5"><MarcaLink size={26} /></div>
       <div className="animate-sube space-y-6">
         <header>
           <Icon3D src={e.icon} size={72} className="animate-pop mb-5" key={t.status} />

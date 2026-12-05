@@ -6,6 +6,7 @@ import {
   Redo2, RotateCcw, Smartphone, Trash2, Undo2, X,
 } from "lucide-react";
 import { toast } from "sonner";
+import { APP_NAME } from "@/lib/brand";
 import { supabase, errorMsg } from "@/lib/supabase";
 import { useBusiness, type Business } from "@/lib/useBusiness";
 import { loadCatalog, type Professional, type Service } from "@/lib/data";
@@ -406,6 +407,7 @@ function MiSitio() {
             {d.cover
               ? <Encuadre url={d.cover.url} valor={d.site.encuadre} onChange={(v) => sitio(() => ({ encuadre: v }), "encuadre")} />
               : <p className="text-[13px] text-tinta-3">Portada horizontal y logo cuadrado. Las achicamos solas para que tu sitio cargue rápido.</p>}
+            <p className="text-[13px] text-tinta-3">Tu logo y tu nombre van en la portada. En la barra de arriba, a la izquierda, va el logo de {APP_NAME}.</p>
           </Bloque>
           {bloqueMostrar}
         </>

@@ -6,6 +6,7 @@ import { ICONO } from "@/lib/rubros";
 import { marcaVars, normalizarSitio, schemaTipo, type Hora, type NegocioPublico, type Preseleccion, type Publico } from "@/lib/sitio";
 import { FullMessage, Skeleton } from "@/components/ui";
 import { SitioPublico } from "@/components/sitio-publico";
+import { MarcaLink } from "@/components/marca";
 import { MisTurnos, Reserva } from "@/components/reserva";
 
 /** Lo que manda el editor "Mi sitio" a la vista previa (cambios todavía sin guardar) */
@@ -70,12 +71,14 @@ export default function WebDelNegocio() {
   const [borrador, setBorrador] = useState<Borrador | null>(null);
   const [reserva, setReserva] = useState<Preseleccion | null>(null);
   const [misTurnos, setMisTurnos] = useState(false);
+  const [motion, setMotion] = useState(false); // animaciones: solo si el visitante no pidió "reducir movimiento"
 
   useEffect(() => {
     const s = window.location.pathname.split("/").filter(Boolean)[1] ?? new URLSearchParams(location.search).get("n");
     if (!s) { setNotFound(true); return; }
     const enVista = new URLSearchParams(location.search).has("vista") && window.parent !== window;
     setVista(enVista);
+    setMotion(!window.matchMedia("(prefers-reduced-motion: reduce)").matches && typeof IntersectionObserver !== "undefined");
     supabase.rpc("public_business", { p_slug: s }).then(({ data }) => {
       if (!data) { setNotFound(true); return; }
       const d = data as NegocioPublico & { services: Publico["services"]; professionals: Publico["professionals"]; hours?: Hora[] };
@@ -158,8 +161,8 @@ export default function WebDelNegocio() {
 
   if (notFound) return <FullMessage img={ICONO.lupa} title="No encontramos este negocio" text="Revisá el link que te pasaron: puede que le falte o le sobre una letra." />;
   if (!data) return (
-    <main className="min-h-dvh max-w-[1120px] mx-auto px-5 pt-5 space-y-4" aria-busy="true">
-      <div className="flex items-center gap-3 h-11"><Skeleton className="size-9 !rounded-[11px]" /><Skeleton className="h-5 w-36" /></div>
+    <main className="min-h-dvh max-w-[1120px] mx-auto px-5 pt-2.5 space-y-4" aria-busy="true">
+      <div className="flex items-center h-11"><MarcaLink /></div>
       <Skeleton className="h-[230px] !rounded-[24px]" />
       <Skeleton className="h-10 w-64 !mt-7" /><Skeleton className="h-5 w-48" />
       {[0, 1, 2].map((i) => <Skeleton key={i} className="h-[76px] !rounded-[18px]" />)}
@@ -168,7 +171,7 @@ export default function WebDelNegocio() {
   );
 
   return (
-    <div className={`tema-${tema} min-h-dvh`} style={marcaVars(data.business.brand_color, tema)}>
+    <div className={`tema-${tema} min-h-dvh${motion ? " con-motion" : ""}`} style={marcaVars(data.business.brand_color, tema)}>
       {vista && borrador?.elegir && <style>{CSS_VISTA}</style>}
       <main><SitioPublico data={data} onReservar={abrir} onMisTurnos={() => setMisTurnos(true)} /></main>
       {reserva && <Reserva data={data} pre={reserva} vista={vista} onClose={cerrar} />}
