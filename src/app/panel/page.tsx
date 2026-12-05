@@ -1,26 +1,21 @@
 "use client";
 import { useCallback, useEffect, useState } from "react";
 import Link from "next/link";
-import { useRouter } from "next/navigation";
-import { ArrowUpRight, ChevronRight, Copy, Plus, Share2 } from "lucide-react";
+import { ArrowUpRight, ChevronRight, Copy, Plus, Share2, X } from "lucide-react";
 import { toast } from "sonner";
 import { useBusiness } from "@/lib/useBusiness";
 import { useLive } from "@/lib/useLive";
 import { loadAppointments, loadCatalog, loadPayments, loadPorCobrar, vigentes, type Appointment, type Payment, type Professional, type Service } from "@/lib/data";
 import { addDays, dayRange, dayShort, localDate, money, timeOf, dayLong, plural } from "@/lib/format";
 import { ICONO, rubroIcon } from "@/lib/rubros";
-import { Button, Card, Empty, Icon3D, Img, Money, SkeletonRows, cx, useEscritorio } from "@/components/ui";
+import { Button, Card, Empty, Icon3D, IconButton, Img, Money, SkeletonRows, cx, useEscritorio } from "@/components/ui";
 import { CobrarSheet, NewAppointmentSheet, TurnoAcciones, TurnoRow } from "@/components/sheets";
 import { Rendimiento } from "@/components/rendimiento";
-import { Campana } from "@/components/avisos";
-import { SelectorSede } from "@/components/sedes";
-import { PrimerosPasos, anotarLinkCompartido } from "@/components/primeros-pasos";
 
 const VIVO = ["appointments", "payments", "clients"] as const;
 
 export default function Inicio() {
-  const { business, user, gestor, proId, sedes, lectura } = useBusiness();
-  const router = useRouter();
+  const { business, user, gestor, proId } = useBusiness();
   const b = business!;
   const hoy = localDate();
   const escritorio = useEscritorio();
@@ -29,12 +24,7 @@ export default function Inicio() {
   const [semana, setSemana] = useState<Appointment[] | null>(null); // últimos 7 días + hoy
   const [pagos, setPagos] = useState<Payment[]>([]);
   const [cat, setCat] = useState<{ professionals: Professional[]; services: Service[] }>({ professionals: [], services: [] });
-  const [nuevo, abrirNuevo] = useState(false);
-  // en solo lectura (plan vencido) no tiene sentido abrir el formulario: se avisa de entrada
-  const setNuevo = (v: boolean) => {
-    if (v && lectura) return void toast("El panel está en solo lectura", { description: "Activá tu plan para volver a cargar turnos y cobros.", action: { label: "Ver planes", onClick: () => router.push("/panel/plan/") } });
-    abrirNuevo(v);
-  };
+  const [nuevo, setNuevo] = useState(false);
   const [sel, setSel] = useState<Appointment | null>(null);
   const [cobrar, setCobrar] = useState<Appointment | null>(null);
   const [bienvenida, setBienvenida] = useState(false);
@@ -58,6 +48,10 @@ export default function Inicio() {
       setBienvenida(localStorage.getItem(k) === "1");
     } catch {}
   }, [b.id]);
+  function cerrarBienvenida() {
+    setBienvenida(false);
+    try { localStorage.removeItem(`bienvenida:${b.id}`); } catch {}
+  }
 
   const link = typeof window !== "undefined" ? `${window.location.origin}/r/${b.slug}` : "";
   const cobrado = pagos.reduce((s, p) => s + Number(p.amount), 0);
@@ -72,27 +66,24 @@ export default function Inicio() {
   const yo = cat.professionals.find((p) => p.user_id && p.user_id === user?.id)?.name.split(" ")[0];
 
   async function copiar() {
-    try { await navigator.clipboard.writeText(link); toast.success("Link copiado"); anotarLinkCompartido(b.id); }
+    try { await navigator.clipboard.writeText(link); toast.success("Link copiado"); }
     catch { toast.error("No se pudo copiar. Mantené apretado el link para copiarlo"); }
   }
   async function compartir() {
-    if (navigator.share) { try { await navigator.share({ title: b.name, text: `Reservá tu turno en ${b.name}`, url: link }); anotarLinkCompartido(b.id); } catch {} }
+    if (navigator.share) { try { await navigator.share({ title: b.name, text: `Reservá tu turno en ${b.name}`, url: link }); } catch {} }
     else copiar();
   }
 
   return (
     <div className="space-y-5">
-      <header className="flex items-center gap-2.5 lg:hidden">
+      <header className="flex items-center gap-4 lg:hidden">
         <div className="flex-1 min-w-0">
           <p className="eyebrow">{dayLong(new Date().toISOString())}</p>
           <h1 className="titulo mt-1.5 truncate">{b.name}</h1>
         </div>
-        <Campana />
-        {sedes.length > 1 ? <SelectorSede compacto /> : (
-          <span className="size-11 rounded-[13px] bg-tarjeta border border-linea shadow-card grid place-items-center shrink-0 overflow-hidden">
-            {b.logo_url ? <Img src={b.logo_url} className="size-full object-cover" /> : <Icon3D src={rubroIcon(b.rubro)} size={30} className="!drop-shadow-none" />}
-          </span>
-        )}
+        <span className="size-14 rounded-[18px] bg-tarjeta border border-linea shadow-card grid place-items-center shrink-0 overflow-hidden">
+          {b.logo_url ? <Img src={b.logo_url} className="size-full object-cover" /> : <Icon3D src={rubroIcon(b.rubro)} size={38} />}
+        </span>
       </header>
       <header className="hidden lg:flex items-end justify-between gap-4">
         <div className="min-w-0">
@@ -102,7 +93,22 @@ export default function Inicio() {
         <Button onClick={() => setNuevo(true)}><Plus className="size-4" /> Nuevo turno</Button>
       </header>
 
-      {gestor && <PrimerosPasos business={b} servicios={cat.services.length} hayTurnos={(semana?.length ?? 0) > 0} recien={bienvenida} onCompartir={compartir} onTurno={() => setNuevo(true)} />}
+      {bienvenida && (
+        <Card className="relative p-5 pr-12 overflow-hidden animate-sube border-tinta/15">
+          <IconButton label="Cerrar bienvenida" onClick={cerrarBienvenida} className="absolute top-1.5 right-1.5"><X className="size-5" /></IconButton>
+          <div className="flex items-start gap-4">
+            <Icon3D src={ICONO.fiesta} size={60} className="animate-pop shrink-0" />
+            <div>
+              <p className="text-[20px] font-semibold tracking-[-0.025em] leading-tight">¡Listo! Tu agenda ya está activa</p>
+              <p className="text-[14px] text-tinta-3 mt-1">Ahora compartí tu link para que te empiecen a reservar.</p>
+              <div className="flex flex-wrap gap-2 mt-4">
+                <Button size="sm" variant="acento" onClick={compartir}><Share2 className="size-4" /> Compartir mi link</Button>
+                <Button size="sm" variant="secundario" onClick={() => setNuevo(true)}><Plus className="size-4" /> Cargar un turno</Button>
+              </div>
+            </div>
+          </div>
+        </Card>
+      )}
 
       <div className="grid grid-cols-[minmax(0,1fr)] lg:grid-cols-12 gap-5 items-start">
         <section className={cx("tarjeta-tinta relative rounded-[var(--radius-card)] p-5 overflow-hidden lg:order-2", gestor ? "lg:col-span-4" : "lg:col-span-5")} aria-label="Cobrado hoy">

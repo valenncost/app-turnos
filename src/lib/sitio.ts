@@ -84,7 +84,7 @@ export const PARTES: Record<ParteId, Parte> = {
   portada: {
     nombre: "Portada", titulo: "", boton: "Reservar turno",
     composiciones: [{ id: "lado", nombre: "Foto al costado" }, { id: "fondo", nombre: "Foto de fondo" }, { id: "centrada", nombre: "Centrada" }],
-    opciones: [{ id: "logo", nombre: "Tu logo", ayuda: "Aparece en la portada, junto al nombre." }, { id: "estado", nombre: "Abierto o cerrado ahora" }, { id: "whatsapp", nombre: "Botón de WhatsApp" }, { id: "ubicacion", nombre: "Chip de ubicación" }, { id: "instagram", nombre: "Chip de Instagram" }],
+    opciones: [{ id: "estado", nombre: "Abierto o cerrado ahora" }, { id: "whatsapp", nombre: "Botón de WhatsApp" }, { id: "ubicacion", nombre: "Chip de ubicación" }, { id: "instagram", nombre: "Chip de Instagram" }],
   },
   servicios: {
     nombre: "Servicios", titulo: "Servicios", boton: "Reservar",

@@ -245,30 +245,6 @@ html.oscuro input[type="date"]::-webkit-calendar-picker-indicator { filter: inve
   animation-delay: calc(var(--i, 0) * 45ms);
 }
 
-/* ---------- Web pública del negocio: movimiento ----------
-   Todo cuelga de .con-motion, que /r/<negocio> pone solo si el visitante no pidió "reducir movimiento".
-   Las entradas usan `backwards`: cuando terminan no dejan nada pisado, así el hover y el press siguen andando. */
-@keyframes revela { from { opacity: 0; transform: translateY(18px); } }
-@keyframes revela-zoom { from { opacity: 0; transform: scale(0.96); } }
-@keyframes hero-foto { from { opacity: 0; transform: scale(1.08); } }
-/* Al hacer scroll: lo que tiene data-rev espera invisible hasta entrar en pantalla (--i lo escalona) */
-.con-motion [data-rev]:not([data-visto]) { opacity: 0; }
-.con-motion [data-rev][data-visto] { animation: revela 0.75s var(--ease-salida) backwards; animation-delay: calc(var(--i, 0) * 60ms); }
-.con-motion [data-rev="zoom"][data-visto] { animation-name: revela-zoom; }
-/* Portada: el texto entra escalonado y la foto con un zoom que se asienta */
-.con-motion .hero-in { animation: revela 0.8s var(--ease-salida) backwards; animation-delay: calc(var(--i, 0) * 80ms + 60ms); }
-.con-motion .hero-foto { animation: hero-foto 1.5s var(--ease-salida) backwards; }
-/* Parallax de la portada: la foto se va un poco más lento que la página. Sin JS (lo mueve el navegador al hacer scroll). */
-@supports (animation-timeline: view()) {
-  @keyframes portada-parallax { to { transform: translateY(9%) scale(1.03); } }
-  .con-motion .portada-capa { animation: portada-parallax linear both; animation-timeline: view(); animation-range: exit 0% exit 100%; }
-}
-/* Reserva: cada paso entra desde el lado hacia el que se avanza */
-@keyframes paso-entra { from { opacity: 0; transform: translateX(22px); } }
-@keyframes paso-vuelve { from { opacity: 0; transform: translateX(-22px); } }
-.paso-entra { animation: paso-entra 0.36s var(--ease-salida) backwards; }
-.paso-vuelve { animation: paso-vuelve 0.36s var(--ease-salida) backwards; }
-
 .sin-scrollbar { scrollbar-width: none; }
 .sin-scrollbar::-webkit-scrollbar { display: none; }
 

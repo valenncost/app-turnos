@@ -140,7 +140,7 @@ export function BarrasH({ filas, fmt = money, vacio }: { filas: FilaBarra[]; fmt
 
 /* ---------- Reparto: una barra partida, con su leyenda ---------- */
 const TONOS = ["bg-tinta", "bg-tinta-3", "bg-gris/60", "bg-linea"];
-export function Reparto({ partes, vacio, fmt = money }: { partes: { nombre: string; valor: number; nota?: string }[]; vacio: string; fmt?: (n: number) => string }) {
+export function Reparto({ partes, vacio }: { partes: { nombre: string; valor: number; nota?: string }[]; vacio: string }) {
   const total = partes.reduce((s, p) => s + Math.max(0, p.valor), 0);
   if (total <= 0) return <p className="text-[14px] text-tinta-3 py-6">{vacio}</p>;
   return (
@@ -153,7 +153,7 @@ export function Reparto({ partes, vacio, fmt = money }: { partes: { nombre: stri
           <div key={p.nombre} className="flex items-center gap-3 py-2.5">
             <span className={cx("size-2.5 rounded-[3px] shrink-0", TONOS[i % TONOS.length])} aria-hidden />
             <dt className="flex-1 min-w-0"><span className="block text-[14.5px] font-medium truncate">{p.nombre}</span>{p.nota && <span className="block text-[12px] text-tinta-3 truncate">{p.nota}</span>}</dt>
-            <dd className="text-right shrink-0"><span className="num block text-[14.5px] font-semibold tracking-[-0.01em]">{fmt(p.valor)}</span><span className="num block text-[12px] text-tinta-3">{Math.round((Math.max(0, p.valor) / total) * 100)}%</span></dd>
+            <dd className="text-right shrink-0"><span className="num block text-[14.5px] font-semibold tracking-[-0.01em]">{money(p.valor)}</span><span className="num block text-[12px] text-tinta-3">{Math.round((Math.max(0, p.valor) / total) * 100)}%</span></dd>
           </div>
         ))}
       </dl>

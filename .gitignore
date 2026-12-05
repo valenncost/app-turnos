@@ -42,7 +42,3 @@ next-env.d.ts
 
 # claves públicas (publishable), van al build
 !.env.production
-
-# wrangler (pruebas locales de las Pages Functions)
-.wrangler/
-.dev.vars

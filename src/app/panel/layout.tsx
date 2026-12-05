@@ -11,10 +11,6 @@ import { dayRange, dayShort, localDate, money, timeOf } from "@/lib/format";
 import { rubroIcon } from "@/lib/rubros";
 import { APP_NAME } from "@/lib/brand";
 import { Avatar, Icon3D, Img, Skeleton, SkeletonRows, StatusPill, cx } from "@/components/ui";
-import { Isotipo } from "@/components/marca";
-import { AvisosProvider, Campana } from "@/components/avisos";
-import { SelectorSede } from "@/components/sedes";
-import { AvisoPlan } from "@/components/plan-aviso";
 
 // Escritorio: barra lateral con todo. Celu: 4 pantallas + "Más" (el resto se abre desde ahí).
 const BASE = [
@@ -35,7 +31,7 @@ const TABS = [
 // El profesional no tiene caja total, reportes, Ajustes ni Mi sitio: ve lo suyo.
 const TABS_PRO = [...BASE, { href: "/panel/sueldos/", label: "Comisiones", icon: HandCoins }, { href: "/panel/cuenta/", label: "Mi cuenta", icon: UserRound }];
 // Lo que en el celu vive adentro de "Más"
-const EN_MAS = ["/panel/mas/", "/panel/productos/", "/panel/sueldos/", "/panel/reportes/", "/panel/analiticas/", "/panel/fidelizacion/", "/panel/sitio/", "/panel/ajustes/", "/panel/cuenta/", "/panel/plan/", "/panel/sedes/"];
+const EN_MAS = ["/panel/mas/", "/panel/productos/", "/panel/sueldos/", "/panel/reportes/", "/panel/analiticas/", "/panel/fidelizacion/", "/panel/sitio/", "/panel/ajustes/", "/panel/cuenta/"];
 const VIVO_TURNOS = ["appointments"] as const;
 
 function Cargando() {
@@ -123,9 +119,7 @@ function Buscador({ businessId, gestor }: { businessId: string; gestor: boolean 
 
 function Shell({ children }: { children: React.ReactNode }) {
   const path = usePathname();
-  const { business, loading, gestor, rol, sedes, user } = useBusiness();
-  const varias = sedes.length > 1;
-  const yo = ((user?.user_metadata as { full_name?: string } | undefined)?.full_name ?? "").trim().split(" ")[0] || user?.email?.split("@")[0] || "";
+  const { business, loading, gestor, rol } = useBusiness();
   const tabs = gestor ? TABS : TABS_PRO;
 
   // Aviso en vivo cuando entra una reserva desde la web, en cualquier pantalla del panel
@@ -150,7 +144,9 @@ function Shell({ children }: { children: React.ReactNode }) {
   return (
     <div className="min-h-dvh lg:flex">
       <aside className="hidden lg:flex w-[92px] shrink-0 flex-col items-center py-4 border-r border-linea sticky top-0 h-dvh">
-        <Link href="/panel/" aria-label={`${APP_NAME}: inicio`} className="mb-3 shrink-0 rounded-[14px]"><Isotipo size={44} /></Link>
+        <Link href="/panel/" aria-label={`${APP_NAME}: inicio`} className="size-11 mb-3 shrink-0 rounded-[14px] bg-tinta text-sobre grid place-items-center text-[19px] font-semibold tracking-[-0.04em]">
+          {APP_NAME[0]}<span className="text-acento">.</span>
+        </Link>
         <nav className="flex flex-col gap-0.5 w-full px-2 min-h-0 overflow-y-auto sin-scrollbar" aria-label="Secciones">
           {tabs.map(({ href, label, icon: I }) => (
             <Link key={href} href={href} aria-current={active(href) ? "page" : undefined}
@@ -167,22 +163,17 @@ function Shell({ children }: { children: React.ReactNode }) {
       </aside>
       <main className="flex-1 min-w-0 px-5 lg:px-10 pt-6 lg:pt-5 pb-36 lg:pb-16">
         <div className="mx-auto w-full max-w-[1200px]">
-          <div className="hidden lg:flex items-center gap-3 mb-7">
+          <div className="hidden lg:flex items-center justify-between gap-6 mb-7">
             <Buscador businessId={business.id} gestor={gestor} />
-            <span className="flex-1" />
-            <SelectorSede />
-            <Campana />
             <Link href="/panel/cuenta/" title="Mi cuenta" className="flex items-center gap-3 min-w-0 rounded-[14px] pl-3 pr-1 py-1 -my-1 transition-colors hover:bg-hueso-2">
               <span className="text-right min-w-0">
-                <span className="block font-semibold tracking-[-0.01em] truncate">{varias ? (yo || "Mi cuenta") : business.name}</span>
-                <span className="block text-[12px] text-tinta-3 truncate">{varias ? ROL[rol].nombre : gestor ? `/r/${business.slug}` : ROL[rol].nombre}</span>
+                <span className="block font-semibold tracking-[-0.01em] truncate">{business.name}</span>
+                <span className="block text-[12px] text-tinta-3 truncate">{gestor ? `/r/${business.slug}` : ROL[rol].nombre}</span>
               </span>
-              {varias ? <Avatar name={yo || user?.email || "Yo"} size={44} className="!rounded-[13px]" />
-                : business.logo_url ? <Img src={business.logo_url} className="size-11 rounded-[13px] object-cover border border-linea" />
+              {business.logo_url ? <Img src={business.logo_url} className="size-11 rounded-[13px] object-cover border border-linea" />
                 : <span className="size-11 rounded-[13px] bg-tarjeta border border-linea grid place-items-center shrink-0"><Icon3D src={rubroIcon(business.rubro)} size={28} className="!drop-shadow-none" /></span>}
             </Link>
           </div>
-          <AvisoPlan />
           {children}
         </div>
       </main>
@@ -208,5 +199,5 @@ function Shell({ children }: { children: React.ReactNode }) {
 }
 
 export default function PanelLayout({ children }: { children: React.ReactNode }) {
-  return <BusinessProvider><AvisosProvider><Shell>{children}</Shell></AvisosProvider></BusinessProvider>;
+  return <BusinessProvider><Shell>{children}</Shell></BusinessProvider>;
 }
